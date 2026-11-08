@@ -1,0 +1,6 @@
+-keep class io.oliverapps.archos.appicon.runtime.AppIconAutoRecoveryProvider {
+    public <init>();
+}
+-keep class io.oliverapps.archos.appicon.runtime.AppIconPackageReplacedReceiver {
+    public <init>();
+}
