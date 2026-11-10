@@ -20,7 +20,7 @@ import java.util.concurrent.atomic.AtomicInteger
  * 1. The app always has at least one active launcher icon entry point so launcher icons never vanish.
  * 2. Icon changes can be deferred until the user exits the app ([postpone] = `true`) to prevent
  *    launchers from abruptly terminating the foreground task.
- * 3. Icon switches can be frozen ([lockSwitching]`(true)`) while users compose unsaved work.
+ * 3. Icon switches can be frozen ([lockIconSwitching] = `true`) while users compose unsaved work.
  * 4. Screen-off / lock events never kill foreground activities mid-thought.
  *
  * ### Basic Usage:
@@ -63,12 +63,12 @@ object AppIconManager {
     /**
      * Locks or unlocks all launcher icon switches globally across the app process.
      *
-     * Call `AppIconManager.lockSwitching(true)` when the user enters a critical flow with unsaved
-     * state (for example, composing a calendar event or editing a note) so that even if the user
+     * Set `lockIconSwitching = true` when the user enters a critical flow with unsaved state
+     * (for example, composing a calendar event or editing a note) so that even if the user
      * temporarily leaves the app (e.g. to copy text from Messages) while a midnight/weather background
      * job triggers an icon update, the app task in Android Recents will **not** be killed.
      *
-     * Call `AppIconManager.lockSwitching(false)` once the user saves or exits that flow:
+     * Set `lockIconSwitching = false` once the user saves or exits that flow:
      * - If the app is already in the background, any queued icon switch is applied immediately.
      * - If the app is currently in the foreground, any queued icon switch will be applied as soon
      *   as the user voluntarily navigates away from the app.
@@ -79,9 +79,9 @@ object AppIconManager {
      * fun ComposeEventScreen(onSaved: () -> Unit) {
      *     // Automatically freeze icon switching while this screen is in the backstack
      *     DisposableEffect(Unit) {
-     *         AppIconManager.lockSwitching(true)
+     *         AppIconManager.lockIconSwitching = true
      *         onDispose {
-     *             AppIconManager.lockSwitching(false)
+     *             AppIconManager.lockIconSwitching = false
      *         }
      *     }
      *     // ... screen UI
@@ -93,41 +93,30 @@ object AppIconManager {
      * class EditEventActivity : ComponentActivity() {
      *     override fun onCreate(savedInstanceState: Bundle?) {
      *         super.onCreate(savedInstanceState)
-     *         AppIconManager.lockSwitching(true)
+     *         AppIconManager.lockIconSwitching = true
      *     }
      *
      *     override fun onDestroy() {
      *         super.onDestroy()
-     *         AppIconManager.lockSwitching(false)
+     *         AppIconManager.lockIconSwitching = false
      *     }
      * }
      * ```
      *
-     * @param locked `true` to freeze all icon switches; `false` to unfreeze and process queued changes.
-     * @see isSwitchingLocked
      * @see switchIcon
      */
-    fun lockSwitching(locked: Boolean) {
-        switchingLocked.set(locked)
-        if (!locked && !isAppInForeground()) {
-            appContext?.let { ctx ->
-                if (isScreenInteractive(ctx)) {
-                    applyPendingSwitchIfAny(ctx)
+    var lockIconSwitching: Boolean
+        get() = switchingLocked.get()
+        set(value) {
+            switchingLocked.set(value)
+            if (!value && !isAppInForeground()) {
+                appContext?.let { ctx ->
+                    if (isScreenInteractive(ctx)) {
+                        applyPendingSwitchIfAny(ctx)
+                    }
                 }
             }
         }
-    }
-
-    /**
-     * Returns `true` if icon switching is currently frozen via [lockSwitching]`(true)`.
-     *
-     * While locked, any call to [switchIcon] or [revertToDefault] is queued in memory and persisted
-     * to disk, deferring execution until [lockSwitching]`(false)` is invoked.
-     *
-     * @return `true` if icon switching is locked, `false` otherwise.
-     * @see lockSwitching
-     */
-    fun isSwitchingLocked(): Boolean = switchingLocked.get()
 
     /**
      * Switches the active launcher icon to [targetIcon] and disables all other aliases in [allIcons].
@@ -173,7 +162,7 @@ object AppIconManager {
      *   Defaults to `false`.
      *
      * @see revertToDefault
-     * @see lockSwitching
+     * @see lockIconSwitching
      * @see getActiveIcon
      */
     @JvmOverloads
@@ -406,7 +395,7 @@ object AppIconManager {
                 // Only apply the postponed icon switch when:
                 // 1. All visible activities have stopped (remaining == 0)
                 // 2. It is not a configuration change (rotation/theme change)
-                // 3. No critical UI flow has locked icon switching via AppIconManager.lockSwitching(true)
+                // 3. No critical UI flow has locked icon switching via AppIconManager.lockIconSwitching = true
                 // 4. The screen is interactive (user navigated away rather than screen timing out)
                 if (
                     remaining == 0 &&
