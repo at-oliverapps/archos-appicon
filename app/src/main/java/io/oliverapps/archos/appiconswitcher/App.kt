@@ -24,7 +24,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import io.oliverapps.archos.appicon.generated.GeneratedAppIcons
 import io.oliverapps.archos.appicon.runtime.AppIconManager
@@ -36,20 +35,14 @@ fun App(modifier: Modifier = Modifier) {
     val toggleButtonHeight = ToggleButtonSize.Medium
     val buttonHeight = toggleButtonHeight.height
 
-    val context = LocalContext.current
     val icons = GeneratedAppIcons.all
 
     var activeIcon by remember {
-        mutableStateOf(AppIconManager.getActiveIcon(context, icons) ?: GeneratedAppIcons.default)
+        mutableStateOf(AppIconManager.currentIcon ?: GeneratedAppIcons.default)
     }
 
     LaunchedEffect(activeIcon) {
-        AppIconManager.switchIcon(
-            context = context,
-            allIcons = icons,
-            targetIcon = activeIcon,
-            postpone = true
-        )
+        AppIconManager.currentIcon = activeIcon
     }
 
     var freeze by rememberSaveable {
