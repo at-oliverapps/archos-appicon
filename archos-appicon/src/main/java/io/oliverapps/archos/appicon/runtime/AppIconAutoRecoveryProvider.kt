@@ -17,20 +17,21 @@ import android.net.Uri
  * automatically during app process creation before any `Activity` or `Application.onCreate` executes.
  *
  * ### Responsibilities:
- * 1. **Foreground Lifecycle Tracking**: Wires `Application.ActivityLifecycleCallbacks` on startup
- *    so [AppIconManager.switchIcon] with `postpone = true` and [AppIconManager.lockSwitching] can
- *    safely observe Activity transitions.
+ * 1. **Context Auto-Capture & Lifecycle Tracking**: Captures the application `Context` via
+ *    [AppIconManager.attachContext] and wires `Application.ActivityLifecycleCallbacks` on startup
+ *    so [AppIconManager.currentIcon] and [AppIconManager.lockIconSwitching] work without requiring
+ *    manual initialization or a `Context` parameter.
  * 2. **Deterministic Fallback**: If an active `<activity-alias>` was deleted or renamed in an app update,
  *    queries the system launcher resolution; if zero launcher activities are enabled, immediately
- *    restores the default icon alias recorded in `META_DEFAULT_COMPONENT` metadata.
+ *    restores the default icon alias recorded in [META_DEFAULT_COMPONENT] metadata.
  * 3. **Duplicate Prevention**: If an app update introduces multiple active launcher aliases, keeps the
  *    user's explicitly enabled alias and disables the remainder to prevent duplicate launcher icons.
  */
 class AppIconAutoRecoveryProvider : ContentProvider() {
 
     override fun onCreate(): Boolean {
-        val ctx = context ?: return true
-        AppIconManager.ensureLifecycleRegistered(ctx)
+        val ctx = context?.applicationContext ?: context ?: return true
+        AppIconManager.attachContext(ctx)
         recoverIfNeeded(ctx)
         return true
     }
@@ -100,6 +101,7 @@ class AppIconAutoRecoveryProvider : ContentProvider() {
 class AppIconPackageReplacedReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
         if (intent?.action == Intent.ACTION_MY_PACKAGE_REPLACED) {
+            AppIconManager.attachContext(context)
             AppIconAutoRecoveryProvider.recoverIfNeeded(context)
         }
     }

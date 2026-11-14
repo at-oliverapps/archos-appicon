@@ -83,9 +83,12 @@ class IconConfigTest {
             icons = listOf(icon("Say \"Hi\""), icon("dark-mode", isDefault = true, iconRes = "@drawable/ic_dark"))
         )
         assertTrue(source.contains("import com.example.R"))
+        assertTrue(source.contains("import io.oliverapps.archos.appicon.runtime.AppIconManager"))
         assertTrue(source.contains("""displayName = "Say \"Hi\"""""))
         assertTrue(source.contains("""componentClassName = "com.example.MainActivitySayHi""""))
         assertTrue(source.contains("iconRes = R.drawable.ic_dark"))
-        assertTrue(source.contains("""all.first { it.id == "DarkMode" }"""))
+        assertTrue(source.contains("isDefault = true"))
+        assertTrue(source.contains("val default: AppIcon = DarkMode"))
+        assertTrue(source.contains("AppIconManager.registerCatalog(all)"))
     }
 }

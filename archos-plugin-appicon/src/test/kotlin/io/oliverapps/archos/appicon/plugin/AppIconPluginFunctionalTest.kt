@@ -149,11 +149,23 @@ class AppIconPluginFunctionalTest {
             """.trimIndent()
         )
         // Minimal stand-in for the runtime library so the fixture needs no extra dependency.
-        src.resolve("io/oliverapps/archos/appicon/runtime").apply { mkdirs() }.resolve("AppIcon.kt").writeText(
+        val runtimeDir = src.resolve("io/oliverapps/archos/appicon/runtime").apply { mkdirs() }
+        runtimeDir.resolve("AppIcon.kt").writeText(
             """
             package io.oliverapps.archos.appicon.runtime
 
-            data class AppIcon(val id: String, val displayName: String, val iconRes: Int, val componentClassName: String)
+            data class AppIcon(
+                val id: String,
+                val displayName: String,
+                val iconRes: Int,
+                val componentClassName: String,
+                val isDefault: Boolean = false
+            )
+
+            object AppIconManager {
+                @JvmStatic
+                fun registerCatalog(icons: List<AppIcon>) {}
+            }
             """.trimIndent()
         )
         return root
@@ -207,7 +219,8 @@ class AppIconPluginFunctionalTest {
         assertTrue(registry.contains("import com.example.fixture.R"))
         assertTrue(registry.contains("const val baseActivityClass: String = \"$expectedTarget\""))
         assertTrue(registry.contains("displayName = \"Say \\\"Hi\\\"\""))
-        assertTrue(registry.contains("all.first { it.id == \"DarkMode\" }"))
+        assertTrue(registry.contains("val default: AppIcon = DarkMode"))
+        assertTrue(registry.contains("AppIconManager.registerCatalog(all)"))
     }
 
     @Test

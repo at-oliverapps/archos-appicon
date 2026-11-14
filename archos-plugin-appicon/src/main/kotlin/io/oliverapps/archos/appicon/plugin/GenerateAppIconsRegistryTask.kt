@@ -21,9 +21,12 @@ import java.io.File
  * This task reads the discovered launcher activity component from [targetActivityInput] (written by
  * [TransformManifestForIconsTask]) and the configured icon entries from [iconConfigs]. It generates
  * a strongly typed Kotlin object `io.oliverapps.archos.appicon.generated.GeneratedAppIcons` containing:
+ * - Named `AppIcon` properties for each configured icon (e.g., `GeneratedAppIcons.Default`, `GeneratedAppIcons.Red`).
  * - `all: List<AppIcon>`: The complete list of declared app icons with resource references and component names.
  * - `default: AppIcon`: The designated default icon.
  * - `baseActivityClass: String`: The fully qualified launcher activity class name.
+ * - `init { AppIconManager.registerCatalog(all) }`: Self-registers the catalog into `AppIconManager`
+ *   upon class initialization so `AppIconManager.currentIcon` works without passing `allIcons`.
  *
  * ### Consumption in Application Code
  *
@@ -32,14 +35,13 @@ import java.io.File
  * import io.oliverapps.archos.appicon.runtime.AppIconManager
  *
  * // Query active icon in UI or ViewModel
- * val currentIcon = AppIconManager.getActiveIcon(context, GeneratedAppIcons.all)
+ * val currentIcon = AppIconManager.currentIcon
  *
  * // Switch icon dynamically
- * AppIconManager.switchIcon(
- *     context = context,
- *     allIcons = GeneratedAppIcons.all,
- *     targetIcon = GeneratedAppIcons.all.first { it.displayName == "Red" }
- * )
+ * AppIconManager.currentIcon = GeneratedAppIcons.Red
+ *
+ * // Reset to default icon
+ * AppIconManager.currentIcon = null
  * ```
  *
  * @see AppIconPlugin
@@ -98,6 +100,8 @@ abstract class GenerateAppIconsRegistryTask : DefaultTask() {
     companion object {
         const val GENERATED_PACKAGE = "io.oliverapps.archos.appicon.generated"
 
+        private val RESERVED_PROPERTY_NAMES = setOf("baseActivityClass", "all", "default")
+
         /**
          * Synthesizes the Kotlin code for the `GeneratedAppIcons` object.
          *
@@ -112,25 +116,41 @@ abstract class GenerateAppIconsRegistryTask : DefaultTask() {
                 appendLine("package $GENERATED_PACKAGE")
                 appendLine()
                 appendLine("import io.oliverapps.archos.appicon.runtime.AppIcon")
+                appendLine("import io.oliverapps.archos.appicon.runtime.AppIconManager")
                 appendLine("import $appPackage.R")
                 appendLine()
                 appendLine("object GeneratedAppIcons {")
                 appendLine("    const val baseActivityClass: String = ${baseActivity.toKotlinStringLiteral()}")
                 appendLine()
-                appendLine("    val all: List<AppIcon> = listOf(")
-                icons.forEachIndexed { index, icon ->
-                    val resIdentifier = icon.iconRes.removePrefix("@").replace('/', '.')
-                    val comma = if (index == icons.lastIndex) "" else ","
-                    append("        AppIcon(")
-                    append("id = ${icon.key.toKotlinStringLiteral()}, ")
-                    append("displayName = ${icon.name.toKotlinStringLiteral()}, ")
-                    append("iconRes = R.$resIdentifier, ")
-                    append("componentClassName = ${"$baseActivity${icon.key}".toKotlinStringLiteral()}")
-                    appendLine(")$comma")
+
+                val propNames = icons.map { icon ->
+                    val rawKey = icon.key
+                    val validStart = if (rawKey.first().isDigit()) "_$rawKey" else rawKey
+                    if (validStart in RESERVED_PROPERTY_NAMES) "_$validStart" else validStart
                 }
-                appendLine("    )")
+
+                icons.forEachIndexed { index, icon ->
+                    val propName = propNames[index]
+                    val resIdentifier = icon.iconRes.removePrefix("@").replace('/', '.')
+                    val isDefaultFlag = (icon == defaultIcon)
+                    appendLine("    val $propName: AppIcon = AppIcon(")
+                    appendLine("        id = ${icon.key.toKotlinStringLiteral()},")
+                    appendLine("        displayName = ${icon.name.toKotlinStringLiteral()},")
+                    appendLine("        iconRes = R.$resIdentifier,")
+                    appendLine("        componentClassName = ${"$baseActivity${icon.key}".toKotlinStringLiteral()},")
+                    appendLine("        isDefault = $isDefaultFlag")
+                    appendLine("    )")
+                    appendLine()
+                }
+
+                appendLine("    val all: List<AppIcon> = listOf(${propNames.joinToString(", ")})")
                 appendLine()
-                appendLine("    val default: AppIcon get() = all.first { it.id == ${defaultIcon.key.toKotlinStringLiteral()} }")
+                val defaultIndex = icons.indexOf(defaultIcon)
+                appendLine("    val default: AppIcon = ${propNames[defaultIndex]}")
+                appendLine()
+                appendLine("    init {")
+                appendLine("        AppIconManager.registerCatalog(all)")
+                appendLine("    }")
                 appendLine("}")
             }
         }

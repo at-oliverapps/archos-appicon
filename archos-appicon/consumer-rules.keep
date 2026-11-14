@@ -4,3 +4,9 @@
 -keep class io.oliverapps.archos.appicon.runtime.AppIconPackageReplacedReceiver {
     public <init>();
 }
+-keep class io.oliverapps.archos.appicon.generated.GeneratedAppIcons {
+    *;
+}
+-keep class io.oliverapps.archos.appicon.runtime.GeneratedAppIcons {
+    *;
+}

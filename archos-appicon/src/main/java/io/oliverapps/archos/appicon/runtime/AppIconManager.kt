@@ -14,31 +14,32 @@ import java.util.concurrent.atomic.AtomicInteger
 /**
  * Public runtime API for dynamic Android launcher icon switching, state querying, and auto-recovery.
  *
- * `AppIconManager` coordinates with the compile-time ArchOS App Icon Gradle plugin, which registers
- * `<activity-alias>` entries and metadata in `AndroidManifest.xml`. It manages toggling components via
- * [PackageManager], ensuring:
- * 1. The app always has at least one active launcher icon entry point so launcher icons never vanish.
- * 2. Icon changes can be deferred until the user exits the app ([postpone] = `true`) to prevent
- *    launchers from abruptly terminating the foreground task.
- * 3. Icon switches can be frozen ([lockIconSwitching] = `true`) while users compose unsaved work.
- * 4. Screen-off / lock events never kill foreground activities mid-thought.
+ * `AppIconManager` is completely zero-boilerplate: it automatically captures the application
+ * [Context] at startup via [AppIconAutoRecoveryProvider] and automatically loads the generated icon
+ * catalog from `GeneratedAppIcons`.
  *
- * ### Basic Usage:
+ * Consumer API surface consists of two idiomatic Kotlin properties:
+ * 1. [currentIcon] — Read the active icon, assign a new [AppIcon] to switch, or assign `null` to reset to default.
+ * 2. [lockIconSwitching] — Set to `true` to freeze icon switches while users compose unsaved work, and `false` to unfreeze.
+ *
+ * ### Developer Cheat-Sheet:
  * ```kotlin
- * // 1. Query all icons and current active icon
- * val icons = GeneratedAppIcons.all
- * val current = AppIconManager.getActiveIcon(context, icons) ?: GeneratedAppIcons.default
+ * // 1. Reading the current icon
+ * val activeIcon = AppIconManager.currentIcon
  *
- * // 2. Switch icon (postponed until user leaves the app)
- * AppIconManager.switchIcon(
- *     context = context,
- *     allIcons = icons,
- *     targetIcon = targetIcon,
- *     postpone = true
- * )
+ * // 2. Switching icon (safely postponed if in foreground, immediate if in background)
+ * AppIconManager.currentIcon = GeneratedAppIcons.Red
  *
- * // 3. Revert to default icon (e.g., when a subscription ends)
- * AppIconManager.revertToDefault(context, postpone = true)
+ * // 3. Resetting back to the default icon
+ * AppIconManager.currentIcon = null
+ *
+ * // 4. Freezing switches during critical/unsaved UI flow
+ * DisposableEffect(Unit) {
+ *     AppIconManager.lockIconSwitching = true
+ *     onDispose {
+ *         AppIconManager.lockIconSwitching = false
+ *     }
+ * }
  * ```
  */
 object AppIconManager {
@@ -55,10 +56,73 @@ object AppIconManager {
     private var appContext: Context? = null
 
     @Volatile
+    private var catalog: List<AppIcon> = emptyList()
+
+    @Volatile
     private var pendingTargetComponent: String? = null
 
     @Volatile
     private var pendingAllComponents: Set<String>? = null
+
+    /**
+     * Gets or sets the active launcher icon across the application.
+     *
+     * - **Read (`get`)**: Returns the currently active (or pending) [AppIcon]. If an icon switch is
+     *   currently queued while the user is in the app, this immediately returns the pending [AppIcon]
+     *   so UI controls update instantaneously.
+     * - **Write (`set(AppIcon)`)**: Queues an icon switch, postponed automatically until the user
+     *   leaves the app if called while in the foreground, or applied immediately if the app is already
+     *   running in the background (e.g. from a `WorkManager` worker or `BroadcastReceiver`).
+     * - **Reset (`set(null)`)**: Reverts to the default launcher icon configured in the Gradle build script.
+     *
+     * ### Example (Compose UI):
+     * ```kotlin
+     * val icons = GeneratedAppIcons.all
+     * var activeIcon by remember {
+     *     mutableStateOf(AppIconManager.currentIcon ?: GeneratedAppIcons.default)
+     * }
+     *
+     * LaunchedEffect(activeIcon) {
+     *     AppIconManager.currentIcon = activeIcon
+     * }
+     *
+     * // Reset to default:
+     * OutlinedButton(onClick = { AppIconManager.currentIcon = null }) {
+     *     Text("Revert to Default")
+     * }
+     * ```
+     *
+     * ### Example (Background Worker):
+     * ```kotlin
+     * class WeatherIconWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
+     *     override suspend fun doWork(): Result {
+     *         AppIconManager.currentIcon = if (isRaining()) GeneratedAppIcons.Rainy else GeneratedAppIcons.Sunny
+     *         return Result.success()
+     *     }
+     * }
+     * ```
+     */
+    var currentIcon: AppIcon?
+        get() {
+            val ctx = appContext ?: return null
+            val icons = resolveCatalog()
+            val pending = getPendingTargetComponent(ctx)
+            if (pending != null) {
+                icons.firstOrNull { it.componentClassName == pending }?.let { return it }
+            }
+            val activeNames = getActiveLauncherComponentNames(ctx.packageManager, ctx.packageName).toSet()
+            return icons.firstOrNull { it.componentClassName in activeNames }
+                ?: icons.firstOrNull { it.isDefault }
+        }
+        set(value) {
+            val ctx = appContext ?: return
+            val icons = resolveCatalog()
+            if (value != null) {
+                switchIconInternal(ctx, icons, value, postpone = true)
+            } else {
+                revertToDefaultInternal(ctx, icons, postpone = true)
+            }
+        }
 
     /**
      * Locks or unlocks all launcher icon switches globally across the app process.
@@ -77,7 +141,6 @@ object AppIconManager {
      * ```kotlin
      * @Composable
      * fun ComposeEventScreen(onSaved: () -> Unit) {
-     *     // Automatically freeze icon switching while this screen is in the backstack
      *     DisposableEffect(Unit) {
      *         AppIconManager.lockIconSwitching = true
      *         onDispose {
@@ -88,22 +151,7 @@ object AppIconManager {
      * }
      * ```
      *
-     * ### Example in Android Activity:
-     * ```kotlin
-     * class EditEventActivity : ComponentActivity() {
-     *     override fun onCreate(savedInstanceState: Bundle?) {
-     *         super.onCreate(savedInstanceState)
-     *         AppIconManager.lockIconSwitching = true
-     *     }
-     *
-     *     override fun onDestroy() {
-     *         super.onDestroy()
-     *         AppIconManager.lockIconSwitching = false
-     *     }
-     * }
-     * ```
-     *
-     * @see switchIcon
+     * @see currentIcon
      */
     var lockIconSwitching: Boolean
         get() = switchingLocked.get()
@@ -118,61 +166,51 @@ object AppIconManager {
             }
         }
 
+    // --- Internal Wiring & Lifecycle Engine ---
+
     /**
-     * Switches the active launcher icon to [targetIcon] and disables all other aliases in [allIcons].
-     *
-     * If [postpone] is `true` and the user currently has the app open in the foreground, the
-     * icon change is queued and applied the moment the user navigates away (e.g. presses Home,
-     * swipes up, or switches apps with the screen on). This eliminates the Android platform issue
-     * where disabling the currently active `<activity-alias>` immediately terminates the foreground task.
-     *
-     * If the app is already running in the background (such as inside a `WorkManager` worker or
-     * `JobService`), the icon is changed immediately regardless of [postpone].
-     *
-     * ### Example (Settings Screen Icon Picker):
-     * ```kotlin
-     * AppIconManager.switchIcon(
-     *     context = context,
-     *     allIcons = GeneratedAppIcons.all,
-     *     targetIcon = selectedIcon,
-     *     postpone = true // Keeps the Settings screen open smoothly
-     * )
-     * ```
-     *
-     * ### Example (Background Weather / Calendar Worker):
-     * ```kotlin
-     * class WeatherWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
-     *     override suspend fun doWork(): Result {
-     *         val target = if (isRaining()) GeneratedAppIcons.Rainy else GeneratedAppIcons.Sunny
-     *         AppIconManager.switchIcon(
-     *             context = applicationContext,
-     *             allIcons = GeneratedAppIcons.all,
-     *             targetIcon = target,
-     *             postpone = true // Won't interrupt the user if they happen to be in the app
-     *         )
-     *         return Result.success()
-     *     }
-     * }
-     * ```
-     *
-     * @param context An Android [Context] (Activity, Service, Application, or Worker context).
-     * @param allIcons The complete list of icons (usually `GeneratedAppIcons.all`).
-     * @param targetIcon The [AppIcon] to activate as the new launcher icon.
-     * @param postpone If `true`, defers the switch until the user leaves the app when in the foreground.
-     *   Defaults to `false`.
-     *
-     * @see revertToDefault
-     * @see lockIconSwitching
-     * @see getActiveIcon
+     * Called automatically by [AppIconAutoRecoveryProvider] at process startup.
      */
-    @JvmOverloads
-    fun switchIcon(
+    internal fun attachContext(context: Context) {
+        val app = context.applicationContext as? Application
+        if (app != null) {
+            appContext = app
+            ensureLifecycleRegistered(app)
+        } else {
+            appContext = context
+        }
+    }
+
+    /**
+     * Called automatically by `GeneratedAppIcons`'s `init` block when the generated registry class loads.
+     */
+    @JvmStatic
+    fun registerCatalog(icons: List<AppIcon>) {
+        catalog = icons
+    }
+
+    private fun resolveCatalog(): List<AppIcon> {
+        if (catalog.isNotEmpty()) return catalog
+        val candidates = listOf(
+            "io.oliverapps.archos.appicon.generated.GeneratedAppIcons",
+            "io.oliverapps.archos.appicon.runtime.GeneratedAppIcons"
+        )
+        for (className in candidates) {
+            try {
+                Class.forName(className)
+                if (catalog.isNotEmpty()) return catalog
+            } catch (_: Throwable) {
+            }
+        }
+        return catalog
+    }
+
+    private fun switchIconInternal(
         context: Context,
         allIcons: List<AppIcon>,
         targetIcon: AppIcon,
-        postpone: Boolean = false
+        postpone: Boolean
     ) {
-        ensureLifecycleRegistered(context)
         val pm = context.packageManager
         val pkg = context.packageName
         val allComponentNames = allIcons.map { it.componentClassName }.toSet()
@@ -181,65 +219,28 @@ object AppIconManager {
         if (shouldDefer) {
             val activeNames = getActiveLauncherComponentNames(pm, pkg)
             if (activeNames.size == 1 && activeNames.single() == targetIcon.componentClassName) {
-                // Target is already the real active component in PackageManager; cancel any queued switch.
                 clearPendingSwitch(context)
                 return
             }
-            savePendingSwitch(
-                context = context,
-                targetComponent = targetIcon.componentClassName,
-                allComponents = allComponentNames
-            )
+            savePendingSwitch(context, targetIcon.componentClassName, allComponentNames)
             return
         }
 
         clearPendingSwitch(context)
-        applyComponentSwitch(
-            pm = pm,
-            pkg = pkg,
-            targetComponent = targetIcon.componentClassName,
-            allComponents = allComponentNames
-        )
+        applyComponentSwitch(pm, pkg, targetIcon.componentClassName, allComponentNames)
     }
 
-    /**
-     * Reverts the launcher icon back to the default icon configured with `isDefault = true` in
-     * the Gradle build script (`appIconSwitching { icons { ... } }`).
-     *
-     * Reads the default component name directly from `AndroidManifest.xml` metadata injected at
-     * compile time, so caller code does not need a reference to `GeneratedAppIcons`. This makes it
-     * ideal for billing repositories, subscription verification workers, or push notification handlers.
-     *
-     * Safe to call repeatedly: if the default icon is already active, this is a no-op and avoids
-     * unnecessary `PackageManager` IPC or launcher re-indexes.
-     *
-     * ### Example (Billing / Subscription Expiration):
-     * ```kotlin
-     * class SubscriptionManager(private val context: Context) {
-     *     fun onSubscriptionExpired() {
-     *         // Instantly restores the default icon if a premium icon was active
-     *         AppIconManager.revertToDefault(context, postpone = true)
-     *     }
-     * }
-     * ```
-     *
-     * @param context An Android [Context].
-     * @param postpone If `true`, defers the switch until the user leaves the app if currently
-     *   in the foreground. Defaults to `false`.
-     *
-     * @see isDefaultActive
-     * @see switchIcon
-     */
-    @JvmOverloads
-    fun revertToDefault(
+    private fun revertToDefaultInternal(
         context: Context,
-        postpone: Boolean = false
+        allIcons: List<AppIcon>,
+        postpone: Boolean
     ) {
-        ensureLifecycleRegistered(context)
         val pm = context.packageManager
         val pkg = context.packageName
-
-        val defaultComponent = resolveDefaultComponentName(pm, pkg) ?: return
+        val defaultComponent = allIcons.firstOrNull { it.isDefault }?.componentClassName
+            ?: resolveDefaultComponentName(pm, pkg)
+            ?: return
+        val allComponentNames = allIcons.map { it.componentClassName }.toSet().ifEmpty { null }
 
         val shouldDefer = switchingLocked.get() || (postpone && isAppInForeground())
         if (shouldDefer) {
@@ -248,146 +249,30 @@ object AppIconManager {
                 clearPendingSwitch(context)
                 return
             }
-            savePendingSwitch(
-                context = context,
-                targetComponent = defaultComponent,
-                allComponents = null
-            )
+            savePendingSwitch(context, defaultComponent, allComponentNames)
             return
         }
 
         clearPendingSwitch(context)
-        applyComponentSwitch(
-            pm = pm,
-            pkg = pkg,
-            targetComponent = defaultComponent,
-            allComponents = null
-        )
-    }
-
-    /**
-     * Overload of [revertToDefault] accepting explicit [allIcons] and [defaultIcon] references.
-     *
-     * Convenient when your UI already has [GeneratedAppIcons] in scope and wants strongly-typed
-     * symmetry with [switchIcon].
-     *
-     * ### Example:
-     * ```kotlin
-     * OutlinedButton(
-     *     onClick = {
-     *         AppIconManager.revertToDefault(
-     *             context = context,
-     *             allIcons = GeneratedAppIcons.all,
-     *             defaultIcon = GeneratedAppIcons.default,
-     *             postpone = true
-     *         )
-     *     }
-     * ) {
-     *     Text("Reset Icon")
-     * }
-     * ```
-     *
-     * @param context An Android [Context].
-     * @param allIcons List of all icons configured for the app.
-     * @param defaultIcon The default [AppIcon] to restore.
-     * @param postpone If `true`, defers the switch until the user leaves the app. Defaults to `false`.
-     */
-    @JvmOverloads
-    fun revertToDefault(
-        context: Context,
-        allIcons: List<AppIcon>,
-        defaultIcon: AppIcon,
-        postpone: Boolean = false
-    ) {
-        switchIcon(
-            context = context,
-            allIcons = allIcons,
-            targetIcon = defaultIcon,
-            postpone = postpone
-        )
-    }
-
-    /**
-     * Returns `true` if the default app icon is currently active (or queued as a postponed switch).
-     *
-     * ### Example:
-     * ```kotlin
-     * val isUsingDefault = AppIconManager.isDefaultActive(context)
-     * if (!isUsingDefault) {
-     *     Badge { Text("Custom Icon Active") }
-     * }
-     * ```
-     *
-     * @param context An Android [Context].
-     * @return `true` if the default icon is the sole active launcher entry point, `false` otherwise.
-     * @see revertToDefault
-     */
-    fun isDefaultActive(context: Context): Boolean {
-        val pm = context.packageManager
-        val pkg = context.packageName
-        val defaultComponent = resolveDefaultComponentName(pm, pkg) ?: return false
-
-        val pending = getPendingTargetComponent(context)
-        if (pending != null) {
-            return pending == defaultComponent
-        }
-
-        val activeNames = getActiveLauncherComponentNames(pm, pkg)
-        return activeNames.size == 1 && activeNames.single() == defaultComponent
-    }
-
-    /**
-     * Returns the currently active [AppIcon] from [allIcons], or `null` if none matches.
-     *
-     * If an icon change was postponed while the app is in the foreground, this method immediately
-     * returns the **queued** icon so UI controls (such as radio buttons, checkmarks, or toggle buttons)
-     * update instantaneously without waiting for the user to leave the app.
-     *
-     * ### Example:
-     * ```kotlin
-     * val icons = GeneratedAppIcons.all
-     * val active = AppIconManager.getActiveIcon(context, icons) ?: GeneratedAppIcons.default
-     * Text("Current theme: ${active.displayName}")
-     * ```
-     *
-     * @param context An Android [Context].
-     * @param allIcons List of available [AppIcon] definitions.
-     * @return The currently active (or pending) [AppIcon], or `null` if none matches.
-     * @see switchIcon
-     */
-    fun getActiveIcon(context: Context, allIcons: List<AppIcon>): AppIcon? {
-        val pending = getPendingTargetComponent(context)
-        if (pending != null) {
-            allIcons.firstOrNull { it.componentClassName == pending }?.let { return it }
-        }
-
-        val activeNames = getActiveLauncherComponentNames(context.packageManager, context.packageName).toSet()
-        return allIcons.firstOrNull { it.componentClassName in activeNames }
+        applyComponentSwitch(pm, pkg, defaultComponent, allComponentNames)
     }
 
     internal fun isAppInForeground(): Boolean = startedActivityCount.get() > 0
 
-    internal fun ensureLifecycleRegistered(context: Context) {
-        val app = context.applicationContext as? Application ?: return
-        appContext = app
+    internal fun ensureLifecycleRegistered(app: Application) {
         if (!lifecycleRegistered.compareAndSet(false, true)) return
 
-        // Hydrate any persisted pending switch from a previous process death
         val prefs = app.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         pendingTargetComponent = prefs.getString(KEY_PENDING_TARGET, null)
         pendingAllComponents = prefs.getStringSet(KEY_PENDING_ALL_COMPONENTS, null)
 
         app.registerActivityLifecycleCallbacks(object : Application.ActivityLifecycleCallbacks {
             override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {}
-
             override fun onActivityStarted(activity: Activity) {
                 startedActivityCount.incrementAndGet()
             }
-
             override fun onActivityResumed(activity: Activity) {}
-
             override fun onActivityPaused(activity: Activity) {}
-
             override fun onActivityStopped(activity: Activity) {
                 val remaining = startedActivityCount.decrementAndGet().coerceAtLeast(0)
                 startedActivityCount.set(remaining)
@@ -406,9 +291,7 @@ object AppIconManager {
                     applyPendingSwitchIfAny(activity.applicationContext)
                 }
             }
-
             override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) {}
-
             override fun onActivityDestroyed(activity: Activity) {}
         })
     }
@@ -424,14 +307,10 @@ object AppIconManager {
         val allComponents = pendingAllComponents
             ?: context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                 .getStringSet(KEY_PENDING_ALL_COMPONENTS, null)
+            ?: resolveCatalog().map { it.componentClassName }.toSet().ifEmpty { null }
 
         clearPendingSwitch(context)
-        applyComponentSwitch(
-            pm = context.packageManager,
-            pkg = context.packageName,
-            targetComponent = target,
-            allComponents = allComponents
-        )
+        applyComponentSwitch(context.packageManager, context.packageName, target, allComponents)
         return true
     }
 
@@ -442,20 +321,18 @@ object AppIconManager {
         allComponents: Set<String>?
     ) {
         val activeNames = getActiveLauncherComponentNames(pm, pkg)
-        if (activeNames.size == 1 && activeNames.single() == targetComponent) {
-            return
-        }
+        if (activeNames.size == 1 && activeNames.single() == targetComponent) return
 
-        // Enable target alias first so the app never has zero enabled launcher aliases
+        // Enable target component first to prevent zero enabled components
         pm.setComponentEnabledSetting(
             ComponentName(pkg, targetComponent),
             PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
             PackageManager.DONT_KILL_APP
         )
 
-        // Disable all other known or currently active aliases
-        val componentsToDisable = (allComponents.orEmpty() + activeNames).filter { it != targetComponent }
-        componentsToDisable.forEach { componentName ->
+        // Disable all other known or currently active components
+        val toDisable = (allComponents.orEmpty() + activeNames).filter { it != targetComponent }
+        toDisable.forEach { componentName ->
             pm.setComponentEnabledSetting(
                 ComponentName(pkg, componentName),
                 PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
@@ -475,22 +352,15 @@ object AppIconManager {
         return stored
     }
 
-    private fun savePendingSwitch(
-        context: Context,
-        targetComponent: String,
-        allComponents: Set<String>?
-    ) {
+    private fun savePendingSwitch(context: Context, targetComponent: String, allComponents: Set<String>?) {
         pendingTargetComponent = targetComponent
         pendingAllComponents = allComponents
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit()
             .putString(KEY_PENDING_TARGET, targetComponent)
             .apply {
-                if (allComponents != null) {
-                    putStringSet(KEY_PENDING_ALL_COMPONENTS, allComponents)
-                } else {
-                    remove(KEY_PENDING_ALL_COMPONENTS)
-                }
+                if (allComponents != null) putStringSet(KEY_PENDING_ALL_COMPONENTS, allComponents)
+                else remove(KEY_PENDING_ALL_COMPONENTS)
             }
             .apply()
     }
@@ -519,9 +389,7 @@ object AppIconManager {
             ?.getString(AppIconAutoRecoveryProvider.META_DEFAULT_COMPONENT)
             ?.takeIf { it.isNotBlank() }
 
-        if (configuredDefault != null) {
-            return configuredDefault
-        }
+        if (configuredDefault != null) return configuredDefault
 
         val packageInfo = pm.getPackageInfo(
             pkg,
