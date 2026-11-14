@@ -88,6 +88,7 @@ class IconConfigTest {
         assertTrue(source.contains("""componentClassName = "com.example.MainActivitySayHi""""))
         assertTrue(source.contains("iconRes = R.drawable.ic_dark"))
         assertTrue(source.contains("isDefault = true"))
+        assertTrue(source.contains("@get:JvmName(\"getDefaultIcon\")"))
         assertTrue(source.contains("val default: AppIcon = DarkMode"))
         assertTrue(source.contains("AppIconManager.registerCatalog(all)"))
     }

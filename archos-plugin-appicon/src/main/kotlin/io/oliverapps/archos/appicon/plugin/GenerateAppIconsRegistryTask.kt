@@ -143,9 +143,11 @@ abstract class GenerateAppIconsRegistryTask : DefaultTask() {
                     appendLine()
                 }
 
+                appendLine("    @get:JvmName(\"getAllIcons\")")
                 appendLine("    val all: List<AppIcon> = listOf(${propNames.joinToString(", ")})")
                 appendLine()
                 val defaultIndex = icons.indexOf(defaultIcon)
+                appendLine("    @get:JvmName(\"getDefaultIcon\")")
                 appendLine("    val default: AppIcon = ${propNames[defaultIndex]}")
                 appendLine()
                 appendLine("    init {")
