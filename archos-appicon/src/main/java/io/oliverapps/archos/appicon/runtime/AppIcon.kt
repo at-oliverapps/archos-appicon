@@ -6,25 +6,24 @@ import androidx.annotation.DrawableRes
  * Represents a selectable launcher app icon and its corresponding `<activity-alias>` component.
  *
  * Instances are generated at compile time by the ArchOS App Icon Gradle plugin inside
- * `io.oliverapps.archos.appicon.generated.GeneratedAppIcons` (e.g., `GeneratedAppIcons.all`,
- * `GeneratedAppIcons.default`, or individual named properties like `GeneratedAppIcons.Red`).
+ * `io.oliverapps.archos.appicon.generated.GeneratedAppIcons` and automatically registered into
+ * [AppIconManager.icons] and [AppIconManager.defaultIcon].
  *
  * ### Example Usage in Jetpack Compose:
  * ```kotlin
- * val icons = GeneratedAppIcons.all
+ * val icons = AppIconManager.icons
  * var activeIcon by remember {
- *     mutableStateOf(AppIconManager.currentIcon ?: GeneratedAppIcons.default)
- * }
- *
- * LaunchedEffect(activeIcon) {
- *     AppIconManager.currentIcon = activeIcon
+ *     mutableStateOf(AppIconManager.currentIcon)
  * }
  *
  * LazyColumn {
  *     items(icons, key = { it.id }) { icon ->
  *         ToggleButton(
- *             checked = activeIcon.id == icon.id,
- *             onCheckedChange = { activeIcon = icon },
+ *             checked = activeIcon?.id == icon.id,
+ *             onCheckedChange = {
+ *                 AppIconManager.currentIcon = icon
+ *                 activeIcon = AppIconManager.currentIcon
+ *             },
  *             icon = { AppIconImage(icon.iconRes, icon.displayName) },
  *             content = { Text(icon.displayName) }
  *         )

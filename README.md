@@ -1,6 +1,6 @@
 # ArchOS App Icon Switcher — Library & Gradle Plugin (`plugin` branch)
 
-**ArchOS App Icon Switcher** is a zero-boilerplate dynamic launcher icon switching solution for Android. It combines a compile-time Android Gradle Plugin (`io.oliverapps.archos-plugin-appicon`) with a lightweight runtime library (`io.oliverapps:archos-appicon`) so consumer apps never have to manually maintain `<activity-alias>` blocks in `AndroidManifest.xml`, pass `Context` or icon lists around at runtime, or worry about vanishing launcher icons across app updates.
+**ArchOS App Icon Switcher** is a zero-boilerplate dynamic launcher icon switching solution for Android. It combines a compile-time Android Gradle Plugin (`io.oliverapps.archos-plugin-appicon`) with a lightweight runtime library (`io.oliverapps:archos-appicon`) so consumer apps never have to manually maintain `<activity-alias>` blocks in `AndroidManifest.xml`, pass `Context` around at runtime, or worry about vanishing launcher icons across app updates.
 
 > Looking for a complete working example app? Switch to the **`demo`** branch.
 
@@ -17,17 +17,19 @@
 
 ## Key Features
 
-- **Zero-Boilerplate 2-Property Runtime API**:
-  - `AppIconManager.currentIcon`: Read the active icon, assign a new `AppIcon` to switch (postponed automatically if in foreground, applied immediately if in background), or assign `null` to reset to the default icon.
+- **Zero-Boilerplate Runtime API (`AppIconManager`)**:
+  - `AppIconManager.icons`: Read-only `List<AppIcon>` of all configured icons, automatically populated from `GeneratedAppIcons` and always available in the IDE even before the first build.
+  - `AppIconManager.defaultIcon`: The configured default `AppIcon` (`isDefault = true`).
+  - `AppIconManager.currentIcon`: Read the active icon, assign a new `AppIcon` to switch (postponed automatically if in foreground, applied immediately if in background), or assign `null` to reset to `defaultIcon`.
   - `AppIconManager.lockIconSwitching`: Set `true` to freeze icon switches while users compose unsaved work, and `false` to unfreeze.
-  - **No `Context` or `allIcons` parameters needed** — `AppIconAutoRecoveryProvider` auto-captures the application `Context` at startup, and `GeneratedAppIcons` self-registers its catalog on load.
+  - **No `Context` parameters needed** — `AppIconAutoRecoveryProvider` auto-captures the application `Context` at startup, and `GeneratedAppIcons` self-registers its catalog on load.
 - **Single Declarative Gradle DSL**: Define your default and alternate icons once in `app/build.gradle.kts` using `appIconSwitching { icons { create("...") { ... } } }`.
 - **Automatic Launcher Activity Discovery & Manifest Transformation**: Uses the Android Gradle Plugin `SingleArtifact.MERGED_MANIFEST` Variant API (`TransformManifestForIconsTask` / `ManifestIconTransformer`) to:
   - Automatically locate your app's `MAIN`/`LAUNCHER` `<activity>` in the merged `AndroidManifest.xml` (no need to specify the activity class name manually).
   - Remove `android.intent.category.LAUNCHER` from the original `<activity>` so it doesn't duplicate the launcher icon.
   - Inject `<activity-alias>` entries (`<TargetActivity><PascalCaseKey>`) for every configured icon, enabling the default icon alias (`isDefault = true`) and disabling alternate aliases (`isDefault = false`) by default.
   - Inject `<meta-data android:name="io.oliverapps.archos.appicon.DEFAULT_COMPONENT" ... />` so runtime auto-recovery and default reset (`currentIcon = null`) always know which component is the configured default icon.
-- **Type-Safe Code Generation**: `GenerateAppIconsRegistryTask` generates `io.oliverapps.archos.appicon.generated.GeneratedAppIcons` containing `GeneratedAppIcons.all`, `GeneratedAppIcons.default`, and named properties for every configured icon (`GeneratedAppIcons.Default`, `GeneratedAppIcons.Red`, etc.), automatically resolving resources against the consumer variant's `R` class namespace and self-registering the catalog into `AppIconManager`.
+- **Type-Safe Code Generation**: `GenerateAppIconsRegistryTask` generates `io.oliverapps.archos.appicon.generated.GeneratedAppIcons` containing `GeneratedAppIcons.all`, `GeneratedAppIcons.Default`, and named properties for every configured icon (`GeneratedAppIcons.Red`, `GeneratedAppIcons.Blue`, etc.), automatically resolving resources against the consumer variant's `R` class namespace and self-registering the catalog into `AppIconManager`.
 - **Deterministic Auto-Recovery**: Includes `AppIconAutoRecoveryProvider` (runs at process start before any `Activity`) and `AppIconPackageReplacedReceiver` (`MY_PACKAGE_REPLACED` broadcast on app update) to guarantee:
   - Existing users upgrading from a standard app to one using this library keep a working launcher icon.
   - Users whose active alternate icon alias is removed or renamed in a future app update are automatically restored to the **default** icon (never an arbitrary alphabetical alias).
@@ -47,7 +49,7 @@
 │       ├── keepRules/rules.keep
 │       └── java/io/oliverapps/archos/appicon/runtime/
 │           ├── AppIcon.kt                # Data model representing a launcher icon & alias component
-│           ├── AppIconManager.kt         # Public API: currentIcon & lockIconSwitching
+│           ├── AppIconManager.kt         # Public API: icons, defaultIcon, currentIcon, lockIconSwitching
 │           └── AppIconAutoRecoveryProvider.kt # Startup ContentProvider & MY_PACKAGE_REPLACED BroadcastReceiver
 ├── archos-plugin-appicon/                # Gradle Plugin Composite Build (io.oliverapps.archos-plugin-appicon)
 │   ├── build.gradle.kts
@@ -157,20 +159,22 @@ appIconSwitching {
 
 ### Step 3: Switch, Query, or Revert Icons in Kotlin
 
-The entire runtime API consists of just two properties on `AppIconManager` — no `Context` or `allIcons` required:
+Everything is accessible directly on `AppIconManager` — no `Context` parameter required:
 
 ```kotlin
-import io.oliverapps.archos.appicon.generated.GeneratedAppIcons
 import io.oliverapps.archos.appicon.runtime.AppIconManager
 
-// 1. Reading the current icon
+// 1. Reading all configured icons & the currently active icon
+val allIcons = AppIconManager.icons
+val defaultIcon = AppIconManager.defaultIcon
 val activeIcon = AppIconManager.currentIcon
 
 // 2. Switching icon (safely postponed if in foreground, immediate if in background)
-AppIconManager.currentIcon = GeneratedAppIcons.Red
+AppIconManager.currentIcon = selectedIcon // or GeneratedAppIcons.Red
 
 // 3. Resetting back to default icon
 AppIconManager.currentIcon = null
+// Note: Reading AppIconManager.currentIcon immediately after setting null returns AppIconManager.defaultIcon!
 
 // 4. Freezing switches during critical/unsaved UI flow
 DisposableEffect(Unit) {
@@ -182,7 +186,7 @@ DisposableEffect(Unit) {
 ```
 
 > **Automatic Foreground Postponing:**
-> On Android, disabling the currently active `<activity-alias>` while the user has the app open can cause the launcher to close the foreground task. Setting `AppIconManager.currentIcon = ...` automatically defers the `PackageManager` switch until the user voluntarily leaves the app if the app is currently in the foreground, or applies it immediately if the app is already in the background. While a switch is queued, reading `AppIconManager.currentIcon` immediately returns the pending `AppIcon` so your UI stays in sync.
+> On Android, disabling the currently active `<activity-alias>` while the user has the app open can cause the launcher to close the foreground task. Setting `AppIconManager.currentIcon = ...` automatically defers the `PackageManager` switch until the user voluntarily leaves the app if the app is currently in the foreground, or applies it immediately if the app is already in the background. While a switch is queued, reading `AppIconManager.currentIcon` immediately returns the pending `AppIcon` (or `AppIconManager.defaultIcon` when reset via `null`) so your UI stays in sync.
 
 ---
 
@@ -250,12 +254,12 @@ appIconSwitching {
 }
 ```
 
-Then, in a daily `BroadcastReceiver` or midnight `WorkManager` job, switch to today's day-of-month icon in a single line:
+Then, in a daily `BroadcastReceiver` or midnight `WorkManager` job, switch to today's day-of-month icon in a single line using `AppIconManager.icons`:
 
 ```kotlin
 fun updateCalendarIconForToday() {
     val dayOfMonth = LocalDate.now().dayOfMonth // 1..31
-    AppIconManager.currentIcon = GeneratedAppIcons.all.firstOrNull { it.id == "Day$dayOfMonth" }
+    AppIconManager.currentIcon = AppIconManager.icons.firstOrNull { it.id == "Day$dayOfMonth" }
 }
 ```
 
