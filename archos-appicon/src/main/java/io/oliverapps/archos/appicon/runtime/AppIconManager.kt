@@ -323,12 +323,41 @@ object AppIconManager {
         val activeNames = getActiveLauncherComponentNames(pm, pkg)
         if (activeNames.size == 1 && activeNames.single() == targetComponent) return
 
+        // On Android 14+ (API 34+), PackageManager.SYNCHRONOUS (flag 0x2) flushes component state
+        // and updates LauncherApps caches synchronously before returning.
+        val flags = if (android.os.Build.VERSION.SDK_INT >= 34) {
+            PackageManager.DONT_KILL_APP or PackageManager.SYNCHRONOUS
+        } else {
+            PackageManager.DONT_KILL_APP
+        }
+
+        val defaultComponent = resolveDefaultComponentName(pm, pkg)
+        val targetState = if (targetComponent == defaultComponent) {
+            // The default alias has android:enabled="true" in AndroidManifest.xml.
+            // Restoring it to COMPONENT_ENABLED_STATE_DEFAULT returns PackageManager to its clean
+            // manifest-defined state (while still fall-backing to ENABLED if needed).
+            PackageManager.COMPONENT_ENABLED_STATE_DEFAULT
+        } else {
+            PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+        }
+
         // Enable target component first to prevent zero enabled components
         pm.setComponentEnabledSetting(
             ComponentName(pkg, targetComponent),
-            PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
-            PackageManager.DONT_KILL_APP
+            targetState,
+            flags
         )
+
+        // Ensure the target actually resolved as enabled (in case DEFAULT wasn't enabled in manifest)
+        if (targetState == PackageManager.COMPONENT_ENABLED_STATE_DEFAULT &&
+            targetComponent !in getActiveLauncherComponentNames(pm, pkg)
+        ) {
+            pm.setComponentEnabledSetting(
+                ComponentName(pkg, targetComponent),
+                PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
+                flags
+            )
+        }
 
         // Disable all other known or currently active components
         val toDisable = (allComponents.orEmpty() + activeNames).filter { it != targetComponent }
@@ -336,7 +365,7 @@ object AppIconManager {
             pm.setComponentEnabledSetting(
                 ComponentName(pkg, componentName),
                 PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
-                PackageManager.DONT_KILL_APP
+                flags
             )
         }
     }
