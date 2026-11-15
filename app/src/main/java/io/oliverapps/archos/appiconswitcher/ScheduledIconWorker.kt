@@ -7,7 +7,6 @@ import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
-import io.oliverapps.archos.appicon.generated.GeneratedAppIcons
 import io.oliverapps.archos.appicon.runtime.AppIcon
 import io.oliverapps.archos.appicon.runtime.AppIconManager
 import kotlinx.coroutines.flow.Flow
@@ -36,10 +35,14 @@ class ScheduledIconWorker(
 
     override suspend fun doWork(): Result {
         val targetId = inputData.getString(KEY_ICON_ID) ?: return Result.failure()
-        val targetIcon = GeneratedAppIcons.all.firstOrNull { it.id == targetId }
+        val targetIcon = AppIconManager.icons.firstOrNull { it.id == targetId }
             ?: return Result.failure()
 
-        AppIconManager.currentIcon = targetIcon
+        if (targetIcon.isDefault) {
+            AppIconManager.currentIcon = null
+        } else {
+            AppIconManager.currentIcon = targetIcon
+        }
         return Result.success()
     }
 
@@ -99,7 +102,7 @@ class ScheduledIconWorker(
                             ?.toLongOrNull()
                             ?: return@mapNotNull null
 
-                        val icon = GeneratedAppIcons.all.firstOrNull { it.id == iconId }
+                        val icon = AppIconManager.icons.firstOrNull { it.id == iconId }
                             ?: return@mapNotNull null
 
                         ScheduledIconChange(

@@ -50,7 +50,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import io.oliverapps.archos.appicon.generated.GeneratedAppIcons
 import io.oliverapps.archos.appicon.runtime.AppIconManager
 import io.oliverapps.archos.appiconswitcher.ui.theme.AppIconSwitcherDemoTheme
 import java.text.SimpleDateFormat
@@ -66,21 +65,17 @@ fun App(modifier: Modifier = Modifier) {
 
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
-    val icons = GeneratedAppIcons.all
+    val icons = AppIconManager.icons
 
     var activeIcon by remember {
-        mutableStateOf(AppIconManager.currentIcon ?: GeneratedAppIcons.default)
+        mutableStateOf(AppIconManager.currentIcon)
     }
 
-    // Sync activeIcon when the app returns to the foreground (without triggering a redundant switch)
+    // Sync activeIcon when the app returns to the foreground
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
-                AppIconManager.currentIcon?.let { current ->
-                    if (activeIcon.id != current.id) {
-                        activeIcon = current
-                    }
-                }
+                activeIcon = AppIconManager.currentIcon
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -108,11 +103,7 @@ fun App(modifier: Modifier = Modifier) {
 
     // Refresh activeIcon when a scheduled worker finishes
     LaunchedEffect(scheduledChanges.size) {
-        AppIconManager.currentIcon?.let { current ->
-            if (activeIcon.id != current.id) {
-                activeIcon = current
-            }
-        }
+        activeIcon = AppIconManager.currentIcon
     }
 
     val dateTimeFormatter = remember { SimpleDateFormat("MMM d, yyyy • HH:mm", Locale.getDefault()) }
@@ -147,10 +138,10 @@ fun App(modifier: Modifier = Modifier) {
                     items(items = icons, key = { it.id }) { icon ->
                         ToggleButton(
                             buttonSize = toggleButtonHeight,
-                            checked = activeIcon.id == icon.id,
+                            checked = activeIcon?.id == icon.id,
                             onCheckedChange = {
-                                activeIcon = icon
                                 AppIconManager.currentIcon = icon
+                                activeIcon = AppIconManager.currentIcon
                             },
                             icon = {
                                 AppIconImage(icon.iconRes, icon.displayName)
@@ -169,8 +160,8 @@ fun App(modifier: Modifier = Modifier) {
                         OutlinedButton(
                             modifier = Modifier.height(buttonHeight),
                             onClick = {
-                                activeIcon = GeneratedAppIcons.default
                                 AppIconManager.currentIcon = null
+                                activeIcon = AppIconManager.currentIcon
                             }
                         ) {
                             Text("Revert to Default", style = ButtonDefaults.textStyleFor(buttonHeight))

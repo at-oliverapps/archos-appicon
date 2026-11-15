@@ -39,8 +39,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import io.oliverapps.archos.appicon.generated.GeneratedAppIcons
 import io.oliverapps.archos.appicon.runtime.AppIcon
+import io.oliverapps.archos.appicon.runtime.AppIconManager
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -58,12 +58,14 @@ fun ScheduleIconChangeBottomSheet(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-    val icons = GeneratedAppIcons.all
+    val icons = AppIconManager.icons
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
-    var selectedIconId by rememberSaveable { mutableStateOf(GeneratedAppIcons.default.id) }
+    var selectedIconId by rememberSaveable {
+        mutableStateOf(AppIconManager.defaultIcon?.id ?: icons.firstOrNull()?.id.orEmpty())
+    }
     val selectedIcon = remember(selectedIconId, icons) {
-        icons.firstOrNull { it.id == selectedIconId } ?: GeneratedAppIcons.default
+        icons.firstOrNull { it.id == selectedIconId } ?: AppIconManager.defaultIcon ?: icons.first()
     }
 
     val initialCalendar = remember {
