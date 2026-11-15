@@ -18,13 +18,16 @@ import java.util.concurrent.atomic.AtomicInteger
  * [Context] at startup via [AppIconAutoRecoveryProvider] and automatically loads the generated icon
  * catalog from `GeneratedAppIcons`.
  *
- * Consumer API surface consists of two idiomatic Kotlin properties:
- * 1. [currentIcon] — Read the active icon, assign a new [AppIcon] to switch, or assign `null` to reset to default.
- * 2. [lockIconSwitching] — Set to `true` to freeze icon switches while users compose unsaved work, and `false` to unfreeze.
+ * ### Public API Surface:
+ * 1. [icons] — Read-only list of all configured [AppIcon]s (auto-populated from `GeneratedAppIcons`).
+ * 2. [defaultIcon] — The configured default [AppIcon] (`isDefault = true` in the Gradle DSL).
+ * 3. [currentIcon] — Read the active icon, assign a new [AppIcon] to switch, or assign `null` to reset to [defaultIcon].
+ * 4. [lockIconSwitching] — Set to `true` to freeze icon switches while users compose unsaved work, and `false` to unfreeze.
  *
  * ### Developer Cheat-Sheet:
  * ```kotlin
- * // 1. Reading the current icon
+ * // 1. Reading all configured icons and the current icon
+ * val allIcons = AppIconManager.icons
  * val activeIcon = AppIconManager.currentIcon
  *
  * // 2. Switching icon (safely postponed if in foreground, immediate if in background)
@@ -32,6 +35,7 @@ import java.util.concurrent.atomic.AtomicInteger
  *
  * // 3. Resetting back to the default icon
  * AppIconManager.currentIcon = null
+ * // Note: Reading AppIconManager.currentIcon immediately after setting null returns AppIconManager.defaultIcon!
  *
  * // 4. Freezing switches during critical/unsaved UI flow
  * DisposableEffect(Unit) {
@@ -65,62 +69,78 @@ object AppIconManager {
     private var pendingAllComponents: Set<String>? = null
 
     /**
+     * All [AppIcon]s configured in the `appIconSwitching { icons { ... } }` Gradle DSL,
+     * in their declaration order.
+     *
+     * Automatically loads the generated `GeneratedAppIcons` registry on first access if not yet initialized.
+     */
+    val icons: List<AppIcon>
+        get() = resolveCatalog()
+
+    /**
+     * The designated default [AppIcon] configured in the `appIconSwitching` Gradle DSL
+     * (either the icon marked with `isDefault = true`, or the first declared icon).
+     */
+    val defaultIcon: AppIcon?
+        get() {
+            val all = resolveCatalog()
+            return all.firstOrNull { it.isDefault } ?: all.firstOrNull()
+        }
+
+    /**
      * Gets or sets the active launcher icon across the application.
      *
-     * - **Read (`get`)**: Returns the currently active (or pending) [AppIcon]. If an icon switch is
-     *   currently queued while the user is in the app, this immediately returns the pending [AppIcon]
+     * - **Read (`get`)**: Returns the currently active (or pending) [AppIcon]. If an icon switch
+     *   (or a reset via `currentIcon = null`) is currently queued while the user is in the app,
+     *   this immediately returns the pending [AppIcon] (or [defaultIcon] when reset to `null`)
      *   so UI controls update instantaneously.
      * - **Write (`set(AppIcon)`)**: Queues an icon switch, postponed automatically until the user
      *   leaves the app if called while in the foreground, or applied immediately if the app is already
      *   running in the background (e.g. from a `WorkManager` worker or `BroadcastReceiver`).
-     * - **Reset (`set(null)`)**: Reverts to the default launcher icon configured in the Gradle build script.
+     * - **Reset (`set(null)`)**: Reverts to the default launcher icon ([defaultIcon]) configured in the Gradle build script.
      *
      * ### Example (Compose UI):
      * ```kotlin
-     * val icons = GeneratedAppIcons.all
+     * val icons = AppIconManager.icons
      * var activeIcon by remember {
-     *     mutableStateOf(AppIconManager.currentIcon ?: GeneratedAppIcons.default)
+     *     mutableStateOf(AppIconManager.currentIcon)
      * }
      *
-     * LaunchedEffect(activeIcon) {
-     *     AppIconManager.currentIcon = activeIcon
-     * }
+     * // Switch to a selected icon:
+     * AppIconManager.currentIcon = selectedIcon
+     * activeIcon = AppIconManager.currentIcon
      *
-     * // Reset to default:
-     * OutlinedButton(onClick = { AppIconManager.currentIcon = null }) {
-     *     Text("Revert to Default")
-     * }
-     * ```
-     *
-     * ### Example (Background Worker):
-     * ```kotlin
-     * class WeatherIconWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
-     *     override suspend fun doWork(): Result {
-     *         AppIconManager.currentIcon = if (isRaining()) GeneratedAppIcons.Rainy else GeneratedAppIcons.Sunny
-     *         return Result.success()
+     * // Reset to default using null:
+     * OutlinedButton(
+     *     onClick = {
+     *         AppIconManager.currentIcon = null
+     *         activeIcon = AppIconManager.currentIcon // Immediately resolves to the default AppIcon!
      *     }
+     * ) {
+     *     Text("Revert to Default")
      * }
      * ```
      */
     var currentIcon: AppIcon?
         get() {
-            val ctx = appContext ?: return null
-            val icons = resolveCatalog()
+            val all = resolveCatalog()
+            val ctx = appContext ?: return all.firstOrNull { it.isDefault } ?: all.firstOrNull()
             val pending = getPendingTargetComponent(ctx)
             if (pending != null) {
-                icons.firstOrNull { it.componentClassName == pending }?.let { return it }
+                all.firstOrNull { it.componentClassName == pending }?.let { return it }
             }
             val activeNames = getActiveLauncherComponentNames(ctx.packageManager, ctx.packageName).toSet()
-            return icons.firstOrNull { it.componentClassName in activeNames }
-                ?: icons.firstOrNull { it.isDefault }
+            return all.firstOrNull { it.componentClassName in activeNames }
+                ?: all.firstOrNull { it.isDefault }
+                ?: all.firstOrNull()
         }
         set(value) {
             val ctx = appContext ?: return
-            val icons = resolveCatalog()
+            val all = resolveCatalog()
             if (value != null) {
-                switchIconInternal(ctx, icons, value, postpone = true)
+                switchIconInternal(ctx, all, value, postpone = true)
             } else {
-                revertToDefaultInternal(ctx, icons, postpone = true)
+                revertToDefaultInternal(ctx, all, postpone = true)
             }
         }
 
@@ -136,20 +156,6 @@ object AppIconManager {
      * - If the app is already in the background, any queued icon switch is applied immediately.
      * - If the app is currently in the foreground, any queued icon switch will be applied as soon
      *   as the user voluntarily navigates away from the app.
-     *
-     * ### Example in Jetpack Compose:
-     * ```kotlin
-     * @Composable
-     * fun ComposeEventScreen(onSaved: () -> Unit) {
-     *     DisposableEffect(Unit) {
-     *         AppIconManager.lockIconSwitching = true
-     *         onDispose {
-     *             AppIconManager.lockIconSwitching = false
-     *         }
-     *     }
-     *     // ... screen UI
-     * }
-     * ```
      *
      * @see currentIcon
      */

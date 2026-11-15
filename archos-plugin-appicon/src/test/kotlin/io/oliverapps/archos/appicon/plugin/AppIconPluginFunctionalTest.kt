@@ -144,7 +144,7 @@ class AppIconPluginFunctionalTest {
             class $activityClass : android.app.Activity() {
                 // Referencing the generated registry proves it compiles against R and AppIcon.
                 val icons = GeneratedAppIcons.all
-                val fallback = GeneratedAppIcons.default
+                val fallback = GeneratedAppIcons.Default
             }
             """.trimIndent()
         )
@@ -219,7 +219,6 @@ class AppIconPluginFunctionalTest {
         assertTrue(registry.contains("import com.example.fixture.R"))
         assertTrue(registry.contains("const val baseActivityClass: String = \"$expectedTarget\""))
         assertTrue(registry.contains("displayName = \"Say \\\"Hi\\\"\""))
-        assertTrue(registry.contains("val default: AppIcon = DarkMode"))
         assertTrue(registry.contains("AppIconManager.registerCatalog(all)"))
     }
 

@@ -23,10 +23,10 @@ import java.io.File
  * a strongly typed Kotlin object `io.oliverapps.archos.appicon.generated.GeneratedAppIcons` containing:
  * - Named `AppIcon` properties for each configured icon (e.g., `GeneratedAppIcons.Default`, `GeneratedAppIcons.Red`).
  * - `all: List<AppIcon>`: The complete list of declared app icons with resource references and component names.
- * - `default: AppIcon`: The designated default icon.
  * - `baseActivityClass: String`: The fully qualified launcher activity class name.
  * - `init { AppIconManager.registerCatalog(all) }`: Self-registers the catalog into `AppIconManager`
- *   upon class initialization so `AppIconManager.currentIcon` works without passing `allIcons`.
+ *   upon class initialization so `AppIconManager.icons`, `AppIconManager.defaultIcon`, and `AppIconManager.currentIcon`
+ *   work out-of-the-box.
  *
  * ### Consumption in Application Code
  *
@@ -34,7 +34,8 @@ import java.io.File
  * import io.oliverapps.archos.appicon.generated.GeneratedAppIcons
  * import io.oliverapps.archos.appicon.runtime.AppIconManager
  *
- * // Query active icon in UI or ViewModel
+ * // Query all icons and active icon
+ * val allIcons = AppIconManager.icons
  * val currentIcon = AppIconManager.currentIcon
  *
  * // Switch icon dynamically
@@ -100,7 +101,7 @@ abstract class GenerateAppIconsRegistryTask : DefaultTask() {
     companion object {
         const val GENERATED_PACKAGE = "io.oliverapps.archos.appicon.generated"
 
-        private val RESERVED_PROPERTY_NAMES = setOf("baseActivityClass", "all", "default")
+        private val RESERVED_PROPERTY_NAMES = setOf("baseActivityClass", "all")
 
         /**
          * Synthesizes the Kotlin code for the `GeneratedAppIcons` object.
@@ -143,12 +144,16 @@ abstract class GenerateAppIconsRegistryTask : DefaultTask() {
                     appendLine()
                 }
 
+                // If the user didn't already name an icon "Default", generate a `val Default: AppIcon`
+                // alias pointing to the resolved default icon so `GeneratedAppIcons.Default` is always available!
+                if ("Default" !in propNames) {
+                    val defaultIndex = icons.indexOf(defaultIcon)
+                    appendLine("    val Default: AppIcon = ${propNames[defaultIndex]}")
+                    appendLine()
+                }
+
                 appendLine("    @get:JvmName(\"getAllIcons\")")
                 appendLine("    val all: List<AppIcon> = listOf(${propNames.joinToString(", ")})")
-                appendLine()
-                val defaultIndex = icons.indexOf(defaultIcon)
-                appendLine("    @get:JvmName(\"getDefaultIcon\")")
-                appendLine("    val default: AppIcon = ${propNames[defaultIndex]}")
                 appendLine()
                 appendLine("    init {")
                 appendLine("        AppIconManager.registerCatalog(all)")
