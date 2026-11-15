@@ -1,6 +1,6 @@
 # ArchOS App Icon Switcher — Demo Application (`demo` branch)
 
-This branch contains the standalone Android demo application for **ArchOS App Icon Switcher**. It demonstrates how an Android app integrates the `io.oliverapps.archos-plugin-appicon` Gradle plugin and `io.oliverapps:archos-appicon` runtime library to dynamically switch launcher icons at runtime using a zero-boilerplate 2-property API (`AppIconManager.currentIcon` and `AppIconManager.lockIconSwitching`).
+This branch contains the standalone Android demo application for **ArchOS App Icon Switcher**. It demonstrates how an Android app integrates the `io.oliverapps.archos-plugin-appicon` Gradle plugin and `io.oliverapps:archos-appicon` runtime library to dynamically switch and schedule launcher icons at runtime using the zero-boilerplate `AppIconManager` API.
 
 > Looking for the runtime library and Gradle plugin source code? Switch to the **`plugin`** branch.
 
@@ -10,7 +10,11 @@ This branch contains the standalone Android demo application for **ArchOS App Ic
 
 The `demo` branch serves as:
 1. **A Reference Integration**: Shows the exact minimal setup required in a consumer Android app (`settings.gradle.kts`, `gradle/libs.versions.toml`, `app/build.gradle.kts`, and `AndroidManifest.xml`).
-2. **An Interactive Testbed**: Provides a Jetpack Compose UI using Material 3 `ToggleButton`s to test switching between multiple launcher icons (`Default`, `Red`, `Blue`, `Yellow`), resetting to the default icon, and freezing icon switches (`AppIconManager.lockIconSwitching`).
+2. **An Interactive Testbed**:
+   - **Immediate / Postponed Switching**: Jetpack Compose UI using Material 3 `ToggleButton`s bound to `AppIconManager.icons` and `AppIconManager.currentIcon`.
+   - **Revert to Default**: Demonstrates resetting the launcher icon with `AppIconManager.currentIcon = null`.
+   - **Freeze Switching**: Demonstrates locking/unlocking icon changes globally via `AppIconManager.lockIconSwitching`.
+   - **Background Scheduling (`WorkManager`)**: A Material 3 `ModalBottomSheet` (`ScheduleIconChangeBottomSheet.kt`) with `DatePickerDialog` and `TimePicker` to queue an unlimited number of future icon changes via `ScheduledIconWorker`, and a `SwipeToDismissBox` list to cancel scheduled changes.
 
 ---
 
@@ -43,9 +47,11 @@ git checkout demo
 │   └── src/main/
 │       ├── AndroidManifest.xml           # Standard manifest with MainActivity (LAUNCHER intent-filter)
 │       ├── java/io/oliverapps/archos/appiconswitcher/
-│       │   ├── MainActivity.kt           # Entry activity hosting App()
-│       │   ├── App.kt                    # Compose UI for switching, reverting, and freezing icons
-│       │   └── AppIconImage.kt           # Helper composable to render adaptive/bitmap mipmap icons
+│       │   ├── MainActivity.kt                  # Entry activity hosting App()
+│       │   ├── App.kt                           # Main Compose screen (icon toggles, revert, freeze, scheduled list)
+│       │   ├── ScheduleIconChangeBottomSheet.kt # ModalBottomSheet & stateless SheetContent for scheduling
+│       │   ├── ScheduledIconWorker.kt           # WorkManager CoroutineWorker for background icon switching
+│       │   └── AppIconImage.kt                  # Helper composable to render adaptive/bitmap mipmap icons
 │       └── res/
 │           ├── mipmap-anydpi-v26/        # Adaptive icon XML definitions (Default, Red, Blue, Yellow)
 │           └── mipmap-*/                 # Foreground/background & legacy WebP assets
@@ -143,42 +149,35 @@ appIconSwitching {
 At build time, the Gradle plugin automatically:
 - Finds the launcher `<activity>` (`MainActivity`) in `AndroidManifest.xml` without needing its class name specified manually.
 - Removes `android.intent.category.LAUNCHER` from `MainActivity` in the merged `AndroidManifest.xml`.
-- Generates `GeneratedAppIcons` in `io.oliverapps.archos.appicon.generated` with strongly-typed `AppIcon` entries (`GeneratedAppIcons.all`, `GeneratedAppIcons.default`, `GeneratedAppIcons.Default`, `GeneratedAppIcons.Red`, `GeneratedAppIcons.Blue`, `GeneratedAppIcons.Yellow`) and an `init` block that self-registers the catalog into `AppIconManager`.
+- Generates `GeneratedAppIcons` in `io.oliverapps.archos.appicon.generated` with strongly-typed `AppIcon` entries (`GeneratedAppIcons.Default`, `GeneratedAppIcons.Red`, `GeneratedAppIcons.Blue`, `GeneratedAppIcons.Yellow`, `GeneratedAppIcons.all`) and an `init` block that self-registers the catalog into `AppIconManager.icons`.
 - Injects an `<activity-alias>` for every configured icon (with the `isDefault = true` alias enabled by default and alternate aliases disabled).
 - Injects `<meta-data android:name="io.oliverapps.archos.appicon.DEFAULT_COMPONENT" ... />` so `AppIconAutoRecoveryProvider` and `AppIconManager.currentIcon = null` always know which component is the default icon.
 
 ---
 
-## Runtime Usage in `App.kt`
+## Runtime Usage in the Demo App
 
-The demo UI in `App.kt` requires **no `Context`** and **no `allIcons` parameters**:
+The demo UI in `App.kt`, `ScheduleIconChangeBottomSheet.kt`, and `ScheduledIconWorker.kt` only needs to import `AppIconManager` — no `Context` parameter or `GeneratedAppIcons` import required:
 
 ```kotlin
-val icons = GeneratedAppIcons.all
+import io.oliverapps.archos.appicon.runtime.AppIconManager
 
-// 1. Read the currently active icon
+// 1. Read all configured icons and the currently active icon
+val icons = AppIconManager.icons
 var activeIcon by remember {
-    mutableStateOf(AppIconManager.currentIcon ?: GeneratedAppIcons.default)
+    mutableStateOf(AppIconManager.currentIcon)
 }
 
-// 2. Reactively switch the icon (automatically postponed until user leaves the app)
-LaunchedEffect(activeIcon) {
-    AppIconManager.currentIcon = activeIcon
-}
+// 2. Switch to a selected icon (automatically postponed until user leaves the app)
+AppIconManager.currentIcon = icon
+activeIcon = AppIconManager.currentIcon
 
-// 3. Freeze / unfreeze icon switching
-var freeze by rememberSaveable {
-    mutableStateOf(AppIconManager.lockIconSwitching)
-}
-
-LaunchedEffect(freeze) {
-    AppIconManager.lockIconSwitching = freeze
-}
-```
-
-And to reset back to the default icon from anywhere:
-```kotlin
+// 3. Revert back to the default icon using null
 AppIconManager.currentIcon = null
+activeIcon = AppIconManager.currentIcon // Immediately resolves to AppIconManager.defaultIcon
+
+// 4. Freeze / unfreeze icon switching globally
+AppIconManager.lockIconSwitching = freeze
 ```
 
 ---
@@ -193,4 +192,4 @@ AppIconManager.currentIcon = null
    ```bash
    ./gradlew installDebug
    ```
-3. Tap any icon toggle button in the app, return to the Android home screen / launcher, and observe the launcher icon update. Tap **Revert to Default** to restore the `Default` icon.
+3. Tap any icon toggle button in the app, return to the Android home screen / launcher, and observe the launcher icon update. Tap **Revert to Default** to restore the `Default` icon, or tap **+ Add Schedule** to queue future icon changes with `WorkManager`.
