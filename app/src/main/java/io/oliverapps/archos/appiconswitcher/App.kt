@@ -1,6 +1,5 @@
 package io.oliverapps.archos.appiconswitcher
 
-import android.text.format.DateFormat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -15,37 +14,26 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
-import androidx.compose.material3.DatePicker
-import androidx.compose.material3.DatePickerDialog
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExposedDropdownMenuAnchorType
-import androidx.compose.material3.ExposedDropdownMenuBox
-import androidx.compose.material3.ExposedDropdownMenuDefaults
+import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TimePicker
 import androidx.compose.material3.ToggleButton
 import androidx.compose.material3.ToggleButtonSize
-import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberSwipeToDismissBoxState
-import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -59,15 +47,15 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import io.oliverapps.archos.appicon.generated.GeneratedAppIcons
-import io.oliverapps.archos.appicon.runtime.AppIcon
 import io.oliverapps.archos.appicon.runtime.AppIconManager
 import io.oliverapps.archos.appiconswitcher.ui.theme.AppIconSwitcherDemoTheme
 import java.text.SimpleDateFormat
-import java.util.Calendar
 import java.util.Date
 import java.util.Locale
-import java.util.TimeZone
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -77,14 +65,28 @@ fun App(modifier: Modifier = Modifier) {
     val buttonHeight = toggleButtonHeight.height
 
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     val icons = GeneratedAppIcons.all
 
     var activeIcon by remember {
         mutableStateOf(AppIconManager.currentIcon ?: GeneratedAppIcons.default)
     }
 
-    LaunchedEffect(activeIcon) {
-        AppIconManager.currentIcon = activeIcon
+    // Sync activeIcon when the app returns to the foreground (without triggering a redundant switch)
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                AppIconManager.currentIcon?.let { current ->
+                    if (activeIcon.id != current.id) {
+                        activeIcon = current
+                    }
+                }
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
     }
 
     var freeze by rememberSaveable {
@@ -95,6 +97,10 @@ fun App(modifier: Modifier = Modifier) {
         AppIconManager.lockIconSwitching = freeze
     }
 
+    var showScheduleSheet by rememberSaveable {
+        mutableStateOf(false)
+    }
+
     // Observe scheduled WorkManager icon changes
     val scheduledChanges by remember(context) {
         ScheduledIconWorker.observeScheduledChanges(context)
@@ -102,43 +108,26 @@ fun App(modifier: Modifier = Modifier) {
 
     // Refresh activeIcon when a scheduled worker finishes
     LaunchedEffect(scheduledChanges.size) {
-        AppIconManager.currentIcon?.let { activeIcon = it }
+        AppIconManager.currentIcon?.let { current ->
+            if (activeIcon.id != current.id) {
+                activeIcon = current
+            }
+        }
     }
 
-    // Schedule builder state
-    var selectedScheduleIcon by remember { mutableStateOf(GeneratedAppIcons.default) }
-    var dropdownExpanded by remember { mutableStateOf(false) }
-
-    val initialCalendar = remember {
-        Calendar.getInstance().apply { add(Calendar.MINUTE, 1) }
-    }
-    var selectedYear by rememberSaveable { mutableStateOf(initialCalendar.get(Calendar.YEAR)) }
-    var selectedMonth by rememberSaveable { mutableStateOf(initialCalendar.get(Calendar.MONTH)) }
-    var selectedDay by rememberSaveable { mutableStateOf(initialCalendar.get(Calendar.DAY_OF_MONTH)) }
-    var selectedHour by rememberSaveable { mutableStateOf(initialCalendar.get(Calendar.HOUR_OF_DAY)) }
-    var selectedMinute by rememberSaveable { mutableStateOf(initialCalendar.get(Calendar.MINUTE)) }
-
-    var showDatePicker by rememberSaveable { mutableStateOf(false) }
-    var showTimePicker by rememberSaveable { mutableStateOf(false) }
-
-    val scheduledTargetMillis = remember(selectedYear, selectedMonth, selectedDay, selectedHour, selectedMinute) {
-        Calendar.getInstance().apply {
-            set(Calendar.YEAR, selectedYear)
-            set(Calendar.MONTH, selectedMonth)
-            set(Calendar.DAY_OF_MONTH, selectedDay)
-            set(Calendar.HOUR_OF_DAY, selectedHour)
-            set(Calendar.MINUTE, selectedMinute)
-            set(Calendar.SECOND, 0)
-            set(Calendar.MILLISECOND, 0)
-        }.timeInMillis
-    }
-
-    val dateFormatter = remember { SimpleDateFormat("EEE, MMM d, yyyy", Locale.getDefault()) }
-    val timeFormatter = remember { SimpleDateFormat("HH:mm", Locale.getDefault()) }
     val dateTimeFormatter = remember { SimpleDateFormat("MMM d, yyyy • HH:mm", Locale.getDefault()) }
 
     AppIconSwitcherDemoTheme {
-        Scaffold(modifier = modifier.fillMaxSize()) { innerPadding ->
+        Scaffold(
+            modifier = modifier.fillMaxSize(),
+            floatingActionButton = {
+                ExtendedFloatingActionButton(
+                    onClick = { showScheduleSheet = true }
+                ) {
+                    Text("+ Add Schedule")
+                }
+            }
+        ) { innerPadding ->
             Surface(
                 modifier = Modifier
                     .fillMaxSize()
@@ -146,25 +135,22 @@ fun App(modifier: Modifier = Modifier) {
             ) {
                 LazyColumn(
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                    contentPadding = PaddingValues(horizontal = 20.dp, vertical = 24.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
+                    contentPadding = PaddingValues(
+                        start = 20.dp,
+                        top = 24.dp,
+                        end = 20.dp,
+                        bottom = 96.dp
+                    ),
                     modifier = Modifier.fillMaxSize()
                 ) {
-                    item {
-                        Text(
-                            text = "Immediate / Postponed Switch",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.padding(bottom = 4.dp)
-                        )
-                    }
-
                     items(items = icons, key = { it.id }) { icon ->
                         ToggleButton(
                             buttonSize = toggleButtonHeight,
                             checked = activeIcon.id == icon.id,
                             onCheckedChange = {
                                 activeIcon = icon
+                                AppIconManager.currentIcon = icon
                             },
                             icon = {
                                 AppIconImage(icon.iconRes, icon.displayName)
@@ -176,11 +162,15 @@ fun App(modifier: Modifier = Modifier) {
                     }
 
                     item {
-                        Spacer(Modifier.height(4.dp))
+                        Spacer(Modifier.height(0.dp))
+                    }
+
+                    item {
                         OutlinedButton(
                             modifier = Modifier.height(buttonHeight),
                             onClick = {
                                 activeIcon = GeneratedAppIcons.default
+                                AppIconManager.currentIcon = null
                             }
                         ) {
                             Text("Revert to Default", style = ButtonDefaults.textStyleFor(buttonHeight))
@@ -188,7 +178,10 @@ fun App(modifier: Modifier = Modifier) {
                     }
 
                     item {
-                        Spacer(Modifier.height(4.dp))
+                        Spacer(Modifier.height(0.dp))
+                    }
+
+                    item {
                         ToggleButton(
                             buttonSize = toggleButtonHeight,
                             checked = freeze,
@@ -211,108 +204,10 @@ fun App(modifier: Modifier = Modifier) {
                         )
                     }
 
-                    item {
-                        HorizontalDivider(modifier = Modifier.padding(vertical = 16.dp))
-                        Text(
-                            text = "Schedule Icon Change (WorkManager)",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        Spacer(Modifier.height(8.dp))
-                    }
-
-                    // Dropdown to choose icon for scheduling
-                    item {
-                        ExposedDropdownMenuBox(
-                            expanded = dropdownExpanded,
-                            onExpandedChange = { dropdownExpanded = it },
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            OutlinedTextField(
-                                value = selectedScheduleIcon.displayName,
-                                onValueChange = {},
-                                readOnly = true,
-                                label = { Text("Icon to Schedule") },
-                                leadingIcon = {
-                                    AppIconImage(
-                                        iconRes = selectedScheduleIcon.iconRes,
-                                        contentDescription = selectedScheduleIcon.displayName
-                                    )
-                                },
-                                trailingIcon = {
-                                    ExposedDropdownMenuDefaults.TrailingIcon(expanded = dropdownExpanded)
-                                },
-                                colors = ExposedDropdownMenuDefaults.outlinedTextFieldColors(),
-                                modifier = Modifier
-                                    .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
-                                    .fillMaxWidth()
-                            )
-
-                            ExposedDropdownMenu(
-                                expanded = dropdownExpanded,
-                                onDismissRequest = { dropdownExpanded = false }
-                            ) {
-                                icons.forEach { icon ->
-                                    DropdownMenuItem(
-                                        text = { Text(icon.displayName) },
-                                        leadingIcon = {
-                                            AppIconImage(
-                                                iconRes = icon.iconRes,
-                                                contentDescription = icon.displayName
-                                            )
-                                        },
-                                        onClick = {
-                                            selectedScheduleIcon = icon
-                                            dropdownExpanded = false
-                                        }
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    // Date and Time Picker triggers
-                    item {
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            OutlinedButton(
-                                onClick = { showDatePicker = true },
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Text(dateFormatter.format(Date(scheduledTargetMillis)))
-                            }
-
-                            OutlinedButton(
-                                onClick = { showTimePicker = true },
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Text(timeFormatter.format(Date(scheduledTargetMillis)))
-                            }
-                        }
-                    }
-
-                    // Schedule Button
-                    item {
-                        Button(
-                            onClick = {
-                                ScheduledIconWorker.schedule(
-                                    context = context,
-                                    icon = selectedScheduleIcon,
-                                    scheduledTimeMillis = scheduledTargetMillis
-                                )
-                            },
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text("Schedule Icon Switch")
-                        }
-                    }
-
                     // Scheduled WorkManager items list with SwipeToDismissBox
                     if (scheduledChanges.isNotEmpty()) {
                         item {
-                            Spacer(Modifier.height(12.dp))
+                            HorizontalDivider(modifier = Modifier.padding(vertical = 16.dp))
                             Text(
                                 text = "Scheduled Changes (Swipe to Delete)",
                                 style = MaterialTheme.typography.titleSmall,
@@ -338,84 +233,15 @@ fun App(modifier: Modifier = Modifier) {
             }
         }
 
-        // Material 3 DatePickerDialog
-        if (showDatePicker) {
-            val initialUtcMillis = remember(selectedYear, selectedMonth, selectedDay) {
-                Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
-                    set(Calendar.YEAR, selectedYear)
-                    set(Calendar.MONTH, selectedMonth)
-                    set(Calendar.DAY_OF_MONTH, selectedDay)
-                    set(Calendar.HOUR_OF_DAY, 0)
-                    set(Calendar.MINUTE, 0)
-                    set(Calendar.SECOND, 0)
-                    set(Calendar.MILLISECOND, 0)
-                }.timeInMillis
-            }
-            val datePickerState = rememberDatePickerState(initialSelectedDateMillis = initialUtcMillis)
-
-            DatePickerDialog(
-                onDismissRequest = { showDatePicker = false },
-                confirmButton = {
-                    TextButton(
-                        onClick = {
-                            datePickerState.selectedDateMillis?.let { utcMillis ->
-                                val utcCal = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
-                                    timeInMillis = utcMillis
-                                }
-                                selectedYear = utcCal.get(Calendar.YEAR)
-                                selectedMonth = utcCal.get(Calendar.MONTH)
-                                selectedDay = utcCal.get(Calendar.DAY_OF_MONTH)
-                            }
-                            showDatePicker = false
-                        }
-                    ) {
-                        Text("OK")
-                    }
-                },
-                dismissButton = {
-                    TextButton(onClick = { showDatePicker = false }) {
-                        Text("Cancel")
-                    }
-                }
-            ) {
-                DatePicker(state = datePickerState)
-            }
-        }
-
-        // Material 3 TimePicker Dialog
-        if (showTimePicker) {
-            val timePickerState = rememberTimePickerState(
-                initialHour = selectedHour,
-                initialMinute = selectedMinute,
-                is24Hour = DateFormat.is24HourFormat(context)
-            )
-
-            AlertDialog(
-                onDismissRequest = { showTimePicker = false },
-                title = { Text("Select Time") },
-                text = {
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        TimePicker(state = timePickerState)
-                    }
-                },
-                confirmButton = {
-                    TextButton(
-                        onClick = {
-                            selectedHour = timePickerState.hour
-                            selectedMinute = timePickerState.minute
-                            showTimePicker = false
-                        }
-                    ) {
-                        Text("OK")
-                    }
-                },
-                dismissButton = {
-                    TextButton(onClick = { showTimePicker = false }) {
-                        Text("Cancel")
-                    }
+        if (showScheduleSheet) {
+            ScheduleIconChangeBottomSheet(
+                onDismissRequest = { showScheduleSheet = false },
+                onSchedule = { icon, scheduledTimeMillis ->
+                    ScheduledIconWorker.schedule(
+                        context = context,
+                        icon = icon,
+                        scheduledTimeMillis = scheduledTimeMillis
+                    )
                 }
             )
         }
