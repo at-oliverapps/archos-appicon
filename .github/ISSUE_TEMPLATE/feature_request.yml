@@ -1,0 +1,49 @@
+name: Feature Request
+description: Suggest a new feature, API enhancement, or improvement for ArchOS App Icon Switcher
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Have an idea to make **ArchOS App Icon Switcher** even better? Share your proposal below!
+
+  - type: dropdown
+    id: component
+    attributes:
+      label: Target Component
+      description: Which module would this feature belong to?
+      options:
+        - "archos-appicon (Runtime Library / AppIconManager)"
+        - "archos-appicon-compose (Jetpack Compose UI)"
+        - "archos-plugin-appicon (Gradle Plugin / DSL)"
+        - "demo (Demo Application)"
+        - "New Companion Module / Other"
+    validations:
+      required: true
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or Use Case
+      description: What problem or use case are you trying to solve?
+      placeholder: "I would like to..."
+    validations:
+      required: true
+
+  - type: textarea
+    id: solution
+    attributes:
+      label: Proposed Solution / API Design
+      description: Describe how you envision the feature or API working (feel free to include example Kotlin/Gradle snippets).
+      placeholder: |
+        // Example API usage:
+        AppIconManager...
+    validations:
+      required: true
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives Considered
+      description: Have you considered any workarounds or alternative approaches?
