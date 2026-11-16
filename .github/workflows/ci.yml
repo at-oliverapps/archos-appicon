@@ -30,7 +30,7 @@ jobs:
           java-version: 21
 
       - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v4
+        uses: gradle/actions/setup-gradle@v6
 
       - name: Run Plugin Unit Tests & Publish to Maven Local
         run: ./gradlew :archos-plugin-appicon:test publishToMavenLocal
@@ -59,7 +59,7 @@ jobs:
           java-version: 21
 
       - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v4
+        uses: gradle/actions/setup-gradle@v6
 
       - name: Publish Libraries & Plugin to Maven Local
         working-directory: plugin-repo
