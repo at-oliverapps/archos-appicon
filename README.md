@@ -2,6 +2,7 @@
 
 **ArchOS App Icon Switcher** is a zero-boilerplate dynamic launcher icon switching solution for Android. It combines a compile-time Android Gradle Plugin (`io.oliverapps.archos-plugin-appicon`) with a lightweight runtime library (`io.oliverapps:archos-appicon`) so consumer apps never have to manually maintain `<activity-alias>` blocks in `AndroidManifest.xml`, pass `Context` around at runtime, or worry about vanishing launcher icons across app updates.
 
+> Looking for the Jetpack Compose UI companion library (`AdaptiveAppIconImage` & `AppIconImage`)? Switch to the **`archos-appicon-compose`** branch.  
 > Looking for a complete working example app? Switch to the **`demo`** branch.
 
 ---
@@ -11,6 +12,7 @@
 | Component | Group / ID | Artifact / Plugin ID | Version |
 | :--- | :--- | :--- | :--- |
 | **Runtime Library** | `io.oliverapps` | `archos-appicon` | `1.0.0` |
+| **Compose Companion Library** | `io.oliverapps` | `archos-appicon-compose` *(transitively includes `archos-appicon`)* | `1.0.0` |
 | **Gradle Plugin** | `io.oliverapps.archos-plugin-appicon` | `io.oliverapps:archos-plugin-appicon` | `1.0.0` |
 
 ---
@@ -124,7 +126,9 @@ plugins {
 }
 
 dependencies {
-    implementation(libs.archos.appicon) // "io.oliverapps:archos-appicon:1.0.0"
+    // Use archos-appicon-compose for Jetpack Compose apps (includes archos-appicon automatically via api()),
+    // or archos-appicon for non-Compose apps:
+    implementation(libs.archos.appicon.compose) // "io.oliverapps:archos-appicon-compose:1.0.0"
 }
 
 appIconSwitching {
