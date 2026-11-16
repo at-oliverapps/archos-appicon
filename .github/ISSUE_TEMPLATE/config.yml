@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Documentation & Setup Guide (Plugin & Libraries)
+    url: https://github.com/at-oliverapps/archos-appicon/tree/plugin#readme
+    about: Read the full setup guide for archos-plugin-appicon, archos-appicon, and archos-appicon-compose.
+  - name: Demo Application Reference
+    url: https://github.com/at-oliverapps/archos-appicon/tree/demo#readme
+    about: Explore the working Compose & WorkManager demo application on the demo branch.
