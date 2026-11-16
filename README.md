@@ -2,8 +2,7 @@
 
 This branch contains the standalone Android demo application for **ArchOS App Icon Switcher**. It demonstrates how an Android app integrates the `io.oliverapps.archos-plugin-appicon` Gradle plugin and `io.oliverapps:archos-appicon-compose` UI/runtime library to dynamically switch and schedule launcher icons at runtime using the zero-boilerplate `AppIconManager` API.
 
-> Looking for the core runtime library and Gradle plugin source code? Switch to the **`plugin`** branch.  
-> Looking for the Jetpack Compose UI library source code? Switch to the **`archos-appicon-compose`** branch.
+> Looking for the runtime libraries (`archos-appicon` & `archos-appicon-compose`) and Gradle plugin source code? Switch to the **`plugin`** branch.
 
 ---
 
@@ -21,18 +20,14 @@ The `demo` branch serves as:
 
 ## Prerequisites
 
-Because this demo consumes `io.oliverapps.archos-plugin-appicon:1.0.0`, `io.oliverapps:archos-appicon:1.0.0`, and `io.oliverapps:archos-appicon-compose:1.0.0` from `mavenLocal()`, publish the artifacts from the **`plugin`** and **`archos-appicon-compose`** branches to your local Maven repository (`~/.m2/repository`) first:
+Because this demo consumes `io.oliverapps.archos-plugin-appicon:1.0.0`, `io.oliverapps:archos-appicon:1.0.0`, and `io.oliverapps:archos-appicon-compose:1.0.0` from `mavenLocal()`, publish the artifacts from the **`plugin`** branch to your local Maven repository (`~/.m2/repository`) first:
 
 ```bash
-# 1. Publish core runtime library and Gradle plugin
+# 1. Switch to the plugin branch and publish the libraries and Gradle plugin
 git checkout plugin
 ./gradlew publishToMavenLocal
 
-# 2. Publish Compose companion library
-git checkout archos-appicon-compose
-./gradlew publishToMavenLocal
-
-# 3. Switch back to the demo branch
+# 2. Switch back to the demo branch
 git checkout demo
 ```
 
