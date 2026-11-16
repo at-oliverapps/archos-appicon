@@ -1,8 +1,7 @@
-# ArchOS App Icon Switcher — Library & Gradle Plugin (`plugin` branch)
+# ArchOS App Icon Switcher — Libraries & Gradle Plugin (`plugin` branch)
 
-**ArchOS App Icon Switcher** is a zero-boilerplate dynamic launcher icon switching solution for Android. It combines a compile-time Android Gradle Plugin (`io.oliverapps.archos-plugin-appicon`) with a lightweight runtime library (`io.oliverapps:archos-appicon`) so consumer apps never have to manually maintain `<activity-alias>` blocks in `AndroidManifest.xml`, pass `Context` around at runtime, or worry about vanishing launcher icons across app updates.
+**ArchOS App Icon Switcher** is a zero-boilerplate dynamic launcher icon switching solution for Android. It combines a compile-time Android Gradle Plugin (`io.oliverapps.archos-plugin-appicon`) with a lightweight runtime library (`io.oliverapps:archos-appicon`) and a Jetpack Compose UI companion library (`io.oliverapps:archos-appicon-compose`) so consumer apps never have to manually maintain `<activity-alias>` blocks in `AndroidManifest.xml`, pass `Context` around at runtime, or worry about vanishing launcher icons across app updates.
 
-> Looking for the Jetpack Compose UI companion library (`AdaptiveAppIconImage` & `AppIconImage`)? Switch to the **`archos-appicon-compose`** branch.  
 > Looking for a complete working example app? Switch to the **`demo`** branch.
 
 ---
@@ -12,7 +11,7 @@
 | Component | Group / ID | Artifact / Plugin ID | Version |
 | :--- | :--- | :--- | :--- |
 | **Runtime Library** | `io.oliverapps` | `archos-appicon` | `1.0.0` |
-| **Compose Companion Library** | `io.oliverapps` | `archos-appicon-compose` *(transitively includes `archos-appicon`)* | `1.0.0` |
+| **Compose Companion Library** | `io.oliverapps` | `archos-appicon-compose` *(transitively includes `archos-appicon` via `api()`)* | `1.0.0` |
 | **Gradle Plugin** | `io.oliverapps.archos-plugin-appicon` | `io.oliverapps:archos-plugin-appicon` | `1.0.0` |
 
 ---
@@ -25,6 +24,9 @@
   - `AppIconManager.currentIcon`: Read the active icon, assign a new `AppIcon` to switch (postponed automatically if in foreground, applied immediately if in background), or assign `null` to reset to `defaultIcon`.
   - `AppIconManager.lockIconSwitching`: Set `true` to freeze icon switches while users compose unsaved work, and `false` to unfreeze.
   - **No `Context` parameters needed** — `AppIconAutoRecoveryProvider` auto-captures the application `Context` at startup, and `GeneratedAppIcons` self-registers its catalog on load.
+- **Jetpack Compose UI Components (`archos-appicon-compose`)**:
+  - `AdaptiveAppIconImage`: Renders a launcher icon resource with the device's native adaptive launcher mask applied.
+  - `AppIconImage`: Renders an **unmasked**, full-bleed variant of the launcher icon (combining adaptive `background` and `foreground` layers without the system mask) so you can apply your own custom shapes or `Modifier.clip(...)`.
 - **Single Declarative Gradle DSL**: Define your default and alternate icons once in `app/build.gradle.kts` using `appIconSwitching { icons { create("...") { ... } } }`.
 - **Automatic Launcher Activity Discovery & Manifest Transformation**: Uses the Android Gradle Plugin `SingleArtifact.MERGED_MANIFEST` Variant API (`TransformManifestForIconsTask` / `ManifestIconTransformer`) to:
   - Automatically locate your app's `MAIN`/`LAUNCHER` `<activity>` in the merged `AndroidManifest.xml` (no need to specify the activity class name manually).
@@ -53,6 +55,15 @@
 │           ├── AppIcon.kt                # Data model representing a launcher icon & alias component
 │           ├── AppIconManager.kt         # Public API: icons, defaultIcon, currentIcon, lockIconSwitching
 │           └── AppIconAutoRecoveryProvider.kt # Startup ContentProvider & MY_PACKAGE_REPLACED BroadcastReceiver
+├── archos-appicon-compose/               # Jetpack Compose Companion Library (io.oliverapps:archos-appicon-compose)
+│   ├── build.gradle.kts                  # Exposes :archos-appicon transitively via api()
+│   ├── consumer-rules.keep
+│   └── src/main/
+│       ├── AndroidManifest.xml
+│       ├── keepRules/rules.keep
+│       └── java/io/oliverapps/archos/appicon/compose/
+│           ├── AdaptiveAppIconImage.kt   # Masked launcher icon composable (system adaptive mask)
+│           └── AppIconImage.kt           # Unmasked full-bleed launcher icon composable (custom clipping)
 ├── archos-plugin-appicon/                # Gradle Plugin Composite Build (io.oliverapps.archos-plugin-appicon)
 │   ├── build.gradle.kts
 │   ├── settings.gradle.kts               # Isolates plugin buildscript classpath from AGP Kotlin version
@@ -77,7 +88,7 @@
 
 ## Building & Publishing to Maven Local
 
-To build and publish both the runtime library (`io.oliverapps:archos-appicon:1.0.0`) and the Gradle plugin (`io.oliverapps.archos-plugin-appicon:1.0.0`) to your local Maven repository (`~/.m2/repository`):
+To build and publish the runtime library (`io.oliverapps:archos-appicon:1.0.0`), the Compose companion library (`io.oliverapps:archos-appicon-compose:1.0.0`), and the Gradle plugin (`io.oliverapps.archos-plugin-appicon:1.0.0`) to your local Maven repository (`~/.m2/repository`):
 
 ```bash
 ./gradlew publishToMavenLocal
@@ -191,6 +202,39 @@ DisposableEffect(Unit) {
 
 > **Automatic Foreground Postponing:**
 > On Android, disabling the currently active `<activity-alias>` while the user has the app open can cause the launcher to close the foreground task. Setting `AppIconManager.currentIcon = ...` automatically defers the `PackageManager` switch until the user voluntarily leaves the app if the app is currently in the foreground, or applies it immediately if the app is already in the background. While a switch is queued, reading `AppIconManager.currentIcon` immediately returns the pending `AppIcon` (or `AppIconManager.defaultIcon` when reset via `null`) so your UI stays in sync.
+
+---
+
+### Step 4: Render Launcher Icons in Jetpack Compose (`archos-appicon-compose`)
+
+#### 1. `AdaptiveAppIconImage` (System Launcher Mask)
+Renders the icon exactly as the device's OEM launcher shapes it (circle, squircle, teardrop, etc.):
+
+```kotlin
+import io.oliverapps.archos.appicon.compose.AdaptiveAppIconImage
+
+AdaptiveAppIconImage(
+    iconRes = icon.previewDrawableRes,
+    contentDescription = icon.id,
+    size = 48.dp
+)
+```
+
+#### 2. `AppIconImage` (Unmasked / Custom Shape)
+Renders the adaptive icon's `background` and `foreground` layers **unmasked** and full-bleed so you can clip or shape the icon yourself:
+
+```kotlin
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import io.oliverapps.archos.appicon.compose.AppIconImage
+
+AppIconImage(
+    iconRes = icon.previewDrawableRes,
+    contentDescription = icon.id,
+    size = 48.dp,
+    modifier = Modifier.clip(RoundedCornerShape(12.dp))
+)
+```
 
 ---
 

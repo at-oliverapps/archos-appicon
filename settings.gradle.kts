@@ -26,4 +26,5 @@ dependencyResolutionManagement {
 
 rootProject.name = "archos-appicon"
 include(":archos-appicon")
+include(":archos-appicon-compose")
 includeBuild("archos-plugin-appicon")
