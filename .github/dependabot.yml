@@ -1,0 +1,24 @@
+version: 2
+updates:
+  # Keep gradle/libs.versions.toml and Gradle wrapper updated on the plugin branch
+  - package-ecosystem: "gradle"
+    directory: "/"
+    target-branch: "plugin"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5
+
+  # Keep gradle/libs.versions.toml and Gradle wrapper updated on the demo branch
+  - package-ecosystem: "gradle"
+    directory: "/"
+    target-branch: "demo"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5
+
+  # Keep GitHub Actions workflows updated
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    target-branch: "plugin"
+    schedule:
+      interval: "monthly"
