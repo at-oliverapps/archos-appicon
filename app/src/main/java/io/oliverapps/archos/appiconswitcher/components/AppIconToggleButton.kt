@@ -5,8 +5,8 @@ import androidx.compose.material3.ToggleButton
 import androidx.compose.material3.ToggleButtonSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import io.oliverapps.archos.appicon.compose.AdaptiveAppIconImage
 import io.oliverapps.archos.appicon.runtime.AppIcon
-import io.oliverapps.archos.appiconswitcher.AppIconImage
 
 @Composable
 fun AppIconToggleButton(
@@ -21,7 +21,7 @@ fun AppIconToggleButton(
     checked = checked,
     onCheckedChange = onCheckedChange,
     icon = {
-        AppIconImage(appIcon.iconRes, appIcon.displayName)
+        AdaptiveAppIconImage(appIcon.iconRes, appIcon.displayName)
     },
     content = {
         Text(appIcon.displayName)

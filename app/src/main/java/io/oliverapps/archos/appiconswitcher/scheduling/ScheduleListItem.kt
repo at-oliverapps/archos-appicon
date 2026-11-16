@@ -8,7 +8,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import io.oliverapps.archos.appiconswitcher.AppIconImage
+import io.oliverapps.archos.appicon.compose.AdaptiveAppIconImage
 import io.oliverapps.archos.appiconswitcher.ScheduledIconChange
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -39,7 +39,7 @@ private fun ScheduleListItem(
     modifier = modifier,
     colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
     leadingContent = {
-        AppIconImage(
+        AdaptiveAppIconImage(
             iconRes = item.icon.iconRes,
             contentDescription = item.icon.displayName,
             size = 40.dp

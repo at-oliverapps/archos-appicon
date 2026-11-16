@@ -29,6 +29,7 @@ androidx-compose-ui-test-junit4 = { group = "androidx.compose.ui", name = "ui-te
 androidx-compose-material3 = { group = "androidx.compose.material3", name = "material3", version.ref = "material3" }
 androidx-work-runtime-ktx = { group = "androidx.work", name = "work-runtime-ktx", version.ref = "workRuntimeKtx" }
 archos-appicon = { group = "io.oliverapps", name = "archos-appicon", version.ref = "archosAppIcon" }
+archos-appicon-compose = { group = "io.oliverapps", name = "archos-appicon-compose", version.ref = "archosAppIcon" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }
