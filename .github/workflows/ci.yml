@@ -21,7 +21,7 @@ jobs:
 
     steps:
       - name: Checkout plugin branch
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up JDK 21
         uses: actions/setup-java@v4
@@ -42,13 +42,13 @@ jobs:
 
     steps:
       - name: Checkout plugin branch (for local Maven artifacts)
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           ref: plugin
           path: plugin-repo
 
       - name: Checkout demo branch
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           path: demo-repo
 
