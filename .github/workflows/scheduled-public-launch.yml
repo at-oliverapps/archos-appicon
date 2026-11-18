@@ -11,8 +11,8 @@ jobs:
   public-launch:
     name: Make Repo Public & Enable Branch Protection
     runs-on: ubuntu-latest
-    # Ensure the scheduled run only executes in 2026 (or when triggered manually)
-    if: github.event_name == 'workflow_dispatch' || github.run_started_at >= '2026-11-30T00:00:00Z'
+    # Ensure the scheduled run only executes during the 2026 launch window (or when triggered manually)
+    if: github.event_name == 'workflow_dispatch' || (github.run_started_at >= '2026-11-30T00:00:00Z' && github.run_started_at <= '2026-12-02T00:00:00Z')
 
     steps:
       - name: Verify LAUNCH_ADMIN_TOKEN secret is configured
