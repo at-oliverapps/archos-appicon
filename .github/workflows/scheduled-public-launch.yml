@@ -1,0 +1,90 @@
+name: Scheduled Public Launch (Dec 1, 2026 00:00 CET)
+
+on:
+  schedule:
+    # December 1st, 2026 at 00:00 CET (UTC+1) is November 30th, 2026 at 23:00 UTC
+    - cron: '0 23 30 11 *'
+  # Also allow manual one-click launch from the GitHub Actions tab if desired
+  workflow_dispatch:
+
+jobs:
+  public-launch:
+    name: Make Repo Public & Enable Branch Protection
+    runs-on: ubuntu-latest
+    # Ensure the scheduled run only executes in 2026 (or when triggered manually)
+    if: github.event_name == 'workflow_dispatch' || github.run_started_at >= '2026-11-30T00:00:00Z'
+
+    steps:
+      - name: Verify LAUNCH_ADMIN_TOKEN secret is configured
+        env:
+          GH_TOKEN: ${{ secrets.LAUNCH_ADMIN_TOKEN }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::error::Missing LAUNCH_ADMIN_TOKEN secret. Create a Fine-Grained Personal Access Token with 'Administration: Read and write' permission on at-oliverapps/archos-appicon and save it as a repository secret named LAUNCH_ADMIN_TOKEN."
+            exit 1
+          fi
+
+      - name: 1. Make Repository Public
+        env:
+          GH_TOKEN: ${{ secrets.LAUNCH_ADMIN_TOKEN }}
+        run: |
+          echo "Making ${{ github.repository }} public..."
+          gh api \
+            --method PATCH \
+            -H "Accept: application/vnd.github+json" \
+            "/repos/${{ github.repository }}" \
+            -F private=false \
+            -f visibility=public
+          echo "Repository is now public!"
+          sleep 5
+
+      - name: 2. Protect 'plugin' Branch (Option 2)
+        env:
+          GH_TOKEN: ${{ secrets.LAUNCH_ADMIN_TOKEN }}
+        run: |
+          echo "Applying branch protection to 'plugin' branch..."
+          gh api \
+            --method PUT \
+            -H "Accept: application/vnd.github+json" \
+            "/repos/${{ github.repository }}/branches/plugin/protection" \
+            --input - << 'EOF'
+          {
+            "required_status_checks": {
+              "strict": true,
+              "contexts": [
+                "Build & Test Libraries and Plugin"
+              ]
+            },
+            "enforce_admins": false,
+            "required_pull_request_reviews": null,
+            "restrictions": null,
+            "allow_force_pushes": false,
+            "allow_deletions": false
+          }
+          EOF
+
+      - name: 3. Protect 'demo' Branch (Option 2)
+        env:
+          GH_TOKEN: ${{ secrets.LAUNCH_ADMIN_TOKEN }}
+        run: |
+          echo "Applying branch protection to 'demo' branch..."
+          gh api \
+            --method PUT \
+            -H "Accept: application/vnd.github+json" \
+            "/repos/${{ github.repository }}/branches/demo/protection" \
+            --input - << 'EOF'
+          {
+            "required_status_checks": {
+              "strict": true,
+              "contexts": [
+                "Build Demo App"
+              ]
+            },
+            "enforce_admins": false,
+            "required_pull_request_reviews": null,
+            "restrictions": null,
+            "allow_force_pushes": false,
+            "allow_deletions": false
+          }
+          EOF
+          echo "Branch protection enabled on both 'plugin' and 'demo'!"
