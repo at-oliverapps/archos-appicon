@@ -219,7 +219,12 @@ class AppIconPluginFunctionalTest {
         assertTrue(registry.contains("import com.example.fixture.R"))
         assertTrue(registry.contains("const val baseActivityClass: String = \"$expectedTarget\""))
         assertTrue(registry.contains("displayName = \"Say \\\"Hi\\\"\""))
+        assertTrue(registry.contains("val keptResourceIds: IntArray = intArrayOf(R.drawable.ic_one, R.drawable.ic_two)"))
         assertTrue(registry.contains("AppIconManager.registerCatalog(all)"))
+
+        val keepXml = root.resolve("app/src/main/res/values/archos_appicon_keep.xml")
+        assertTrue("keep xml missing at $keepXml", keepXml.isFile)
+        assertTrue(keepXml.readText().contains("""tools:keep="@drawable/ic_one,@drawable/ic_two""""))
     }
 
     @Test
@@ -236,8 +241,14 @@ class AppIconPluginFunctionalTest {
         assertTrue("configuration cache was not reused", second.output.contains("Reusing configuration cache."))
         assertOutcome(second, TaskOutcome.UP_TO_DATE)
 
-        // After a clean, outputs come back from the build cache instead of re-running.
+        // After a clean (and even if someone manually deleted archos_appicon_keep.xml prior to clean),
+        // clean restores archos_appicon_keep.xml so "Remove Unused Resources" right after "Clean Project" is protected!
+        val keepXml = root.resolve("app/src/main/res/values/archos_appicon_keep.xml")
+        keepXml.delete()
         runner(root, ":app:clean", *cacheArgs).build()
+        assertTrue("archos_appicon_keep.xml must be present right after clean", keepXml.isFile)
+        assertTrue(keepXml.readText().contains("""tools:keep="@drawable/ic_one,@drawable/ic_two""""))
+
         val third = runner(root, *buildTasks, *cacheArgs).build()
         assertOutcome(third, TaskOutcome.FROM_CACHE)
         assertAliases(root, "com.example.fixture.ui.LauncherActivity")

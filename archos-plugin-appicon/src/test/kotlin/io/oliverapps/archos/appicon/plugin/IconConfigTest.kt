@@ -80,7 +80,15 @@ class IconConfigTest {
         val source = GenerateAppIconsRegistryTask.generateSource(
             appPackage = "com.example",
             baseActivity = "com.example.MainActivity",
-            icons = listOf(icon("Say \"Hi\""), icon("dark-mode", isDefault = true, iconRes = "@drawable/ic_dark"))
+            icons = listOf(
+                IconConfigInput(
+                    name = "Say \"Hi\"",
+                    iconRes = "@mipmap/ic_launcher",
+                    roundIconRes = "@mipmap/ic_launcher_round",
+                    isDefault = false
+                ),
+                icon("dark-mode", isDefault = true, iconRes = "@drawable/ic_dark")
+            )
         )
         assertTrue(source.contains("import com.example.R"))
         assertTrue(source.contains("import io.oliverapps.archos.appicon.runtime.AppIconManager"))
@@ -89,6 +97,52 @@ class IconConfigTest {
         assertTrue(source.contains("iconRes = R.drawable.ic_dark"))
         assertTrue(source.contains("isDefault = true"))
         assertTrue(source.contains("val Default: AppIcon = DarkMode"))
+        assertTrue(source.contains("val keptResourceIds: IntArray = intArrayOf(R.mipmap.ic_launcher, R.mipmap.ic_launcher_round, R.drawable.ic_dark)"))
         assertTrue(source.contains("AppIconManager.registerCatalog(all)"))
+    }
+
+    @Test
+    fun `keep xml includes iconRes, roundIconRes, and transitive adaptive icon layers`() {
+        val tempProjectDir = java.nio.file.Files.createTempDirectory("keep_xml_test").toFile()
+        try {
+            val mipmapDir = tempProjectDir.resolve("src/main/res/mipmap-anydpi-v26").apply { mkdirs() }
+            val drawableDir = tempProjectDir.resolve("src/main/res/drawable").apply { mkdirs() }
+
+            mipmapDir.resolve("ic_launcher_red.xml").writeText(
+                """
+                <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+                    <background android:drawable="@drawable/ic_launcher_red_background" />
+                    <foreground android:drawable="@drawable/ic_launcher_red_foreground" />
+                </adaptive-icon>
+                """.trimIndent()
+            )
+            drawableDir.resolve("ic_launcher_red_background.xml").writeText(
+                """
+                <vector xmlns:android="http://schemas.android.com/apk/res/android">
+                    <path android:fillColor="@color/red_brand_bg" />
+                </vector>
+                """.trimIndent()
+            )
+
+            val icons = listOf(
+                IconConfigInput(
+                    name = "Red",
+                    iconRes = "@mipmap/ic_launcher_red",
+                    roundIconRes = "@mipmap/ic_launcher_red_round",
+                    isDefault = true
+                )
+            )
+
+            val keepFile = AppIconKeepResourcesGenerator.syncKeepFile(tempProjectDir, icons)
+            assertTrue(keepFile != null && keepFile.isFile)
+            val xml = keepFile!!.readText()
+            assertTrue(xml.contains("@mipmap/ic_launcher_red"))
+            assertTrue(xml.contains("@mipmap/ic_launcher_red_round"))
+            assertTrue(xml.contains("@drawable/ic_launcher_red_background"))
+            assertTrue(xml.contains("@drawable/ic_launcher_red_foreground"))
+            assertTrue(xml.contains("@color/red_brand_bg"))
+        } finally {
+            tempProjectDir.deleteRecursively()
+        }
     }
 }

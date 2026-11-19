@@ -101,7 +101,7 @@ abstract class GenerateAppIconsRegistryTask : DefaultTask() {
     companion object {
         const val GENERATED_PACKAGE = "io.oliverapps.archos.appicon.generated"
 
-        private val RESERVED_PROPERTY_NAMES = setOf("baseActivityClass", "all")
+        private val RESERVED_PROPERTY_NAMES = setOf("baseActivityClass", "all", "keptResourceIds")
 
         /**
          * Synthesizes the Kotlin code for the `GeneratedAppIcons` object.
@@ -130,9 +130,16 @@ abstract class GenerateAppIconsRegistryTask : DefaultTask() {
                     if (validStart in RESERVED_PROPERTY_NAMES) "_$validStart" else validStart
                 }
 
+                val keptResReferences = LinkedHashSet<String>()
+
                 icons.forEachIndexed { index, icon ->
                     val propName = propNames[index]
                     val resIdentifier = icon.iconRes.removePrefix("@").replace('/', '.')
+                    keptResReferences.add("R.$resIdentifier")
+                    if (icon.roundIconRes.isNotBlank()) {
+                        val roundResIdentifier = icon.roundIconRes.removePrefix("@").replace('/', '.')
+                        keptResReferences.add("R.$roundResIdentifier")
+                    }
                     val isDefaultFlag = (icon == defaultIcon)
                     appendLine("    val $propName: AppIcon = AppIcon(")
                     appendLine("        id = ${icon.key.toKotlinStringLiteral()},")
@@ -154,6 +161,11 @@ abstract class GenerateAppIconsRegistryTask : DefaultTask() {
 
                 appendLine("    @get:JvmName(\"getAllIcons\")")
                 appendLine("    val all: List<AppIcon> = listOf(${propNames.joinToString(", ")})")
+                appendLine()
+                appendLine("    // Explicit R.* references to every configured iconRes and roundIconRes so")
+                appendLine("    // static analysis and Android Studio UnusedResources refactoring treat them as referenced.")
+                appendLine("    @JvmStatic")
+                appendLine("    val keptResourceIds: IntArray = intArrayOf(${keptResReferences.joinToString(", ")})")
                 appendLine()
                 appendLine("    init {")
                 appendLine("        AppIconManager.registerCatalog(all)")

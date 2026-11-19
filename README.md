@@ -33,7 +33,8 @@
   - Remove `android.intent.category.LAUNCHER` from the original `<activity>` so it doesn't duplicate the launcher icon.
   - Inject `<activity-alias>` entries (`<TargetActivity><PascalCaseKey>`) for every configured icon, enabling the default icon alias (`isDefault = true`) and disabling alternate aliases (`isDefault = false`) by default.
   - Inject `<meta-data android:name="io.oliverapps.archos.appicon.DEFAULT_COMPONENT" ... />` so runtime auto-recovery and default reset (`currentIcon = null`) always know which component is the configured default icon.
-- **Type-Safe Code Generation**: `GenerateAppIconsRegistryTask` generates `io.oliverapps.archos.appicon.generated.GeneratedAppIcons` containing `GeneratedAppIcons.all`, `GeneratedAppIcons.Default`, and named properties for every configured icon (`GeneratedAppIcons.Red`, `GeneratedAppIcons.Blue`, etc.), automatically resolving resources against the consumer variant's `R` class namespace and self-registering the catalog into `AppIconManager`.
+- **Type-Safe Code Generation**: `GenerateAppIconsRegistryTask` generates `io.oliverapps.archos.appicon.generated.GeneratedAppIcons` containing `GeneratedAppIcons.all`, `GeneratedAppIcons.Default`, `GeneratedAppIcons.keptResourceIds`, and named properties for every configured icon (`GeneratedAppIcons.Red`, `GeneratedAppIcons.Blue`, etc.), automatically resolving resources against the consumer variant's `R` class namespace and self-registering the catalog into `AppIconManager`.
+- **Android Studio "Remove Unused Resources" & R8 Shrinking Protection**: `SyncAppIconKeepResourcesTask` (`AppIconKeepResourcesGenerator`) automatically generates and maintains `src/main/res/values/archos_appicon_keep.xml` with `tools:keep` entries for every configured `iconRes`, `roundIconRes`, and their transitive `<adaptive-icon>` background/foreground layers (`@drawable/*`, `@color/*`). Hooked into IDE Gradle Sync, `preBuild`, and `clean` (`finalizedBy`), so running **Refactor → Remove Unused Resources...** in Android Studio — even immediately after **Build → Clean Project** — never deletes your launcher icon resources.
 - **Deterministic Auto-Recovery**: Includes `AppIconAutoRecoveryProvider` (runs at process start before any `Activity`) and `AppIconPackageReplacedReceiver` (`MY_PACKAGE_REPLACED` broadcast on app update) to guarantee:
   - Existing users upgrading from a standard app to one using this library keep a working launcher icon.
   - Users whose active alternate icon alias is removed or renamed in a future app update are automatically restored to the **default** icon (never an arbitrary alphabetical alias).
@@ -71,10 +72,12 @@
 │       ├── main/kotlin/io/oliverapps/archos/appicon/plugin/
 │       │   ├── AppIconPlugin.kt                  # Entry point wiring Variant API tasks per Android variant
 │       │   ├── AppIconExtension.kt               # Gradle DSL (appIconSwitching { icons { create(...) } })
+│       │   ├── AppIconKeepResourcesGenerator.kt  # Generates tools:keep XML including adaptive icon layers
 │       │   ├── GenerateAppIconsRegistryTask.kt   # Generates GeneratedAppIcons.kt with auto-registration
 │       │   ├── IconConfigInput.kt                # Serializable task input & default icon validation
 │       │   ├── ManifestIconTransformer.kt        # DOM XML transformation for merged AndroidManifest.xml
 │       │   ├── PascalCaseIdentifier.kt           # Identifier normalization for alias & Kotlin property names
+│       │   ├── SyncAppIconKeepResourcesTask.kt   # Keeps src/main/res/values/archos_appicon_keep.xml synced across clean & build
 │       │   └── TransformManifestForIconsTask.kt  # Cacheable Gradle task wrapping ManifestIconTransformer
 │       └── test/kotlin/io/oliverapps/archos/appicon/plugin/
 │           ├── AppIconPluginFunctionalTest.kt
