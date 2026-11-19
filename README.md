@@ -289,13 +289,13 @@ class WeatherIconWorker(
 ```
 
 ### 2. Dynamic Calendar App Icon (Days 1–31)
-Because `appIconSwitching` is a Kotlin Gradle DSL, you can generate all 31 daily aliases in a 7-line `for` loop in `app/build.gradle.kts`:
+Because `appIconSwitching` is a Kotlin Gradle DSL, you can generate all 31 daily aliases (`GeneratedAppIcons.DayOne` through `GeneratedAppIcons.DayThirtyOne`) in a 7-line `for` loop in `app/build.gradle.kts`:
 
 ```kotlin
 appIconSwitching {
     icons {
         for (day in 1..31) {
-            create("Day$day") {
+            create("Day $day") {
                 iconRes = "@mipmap/ic_calendar_day_$day"
                 roundIconRes = "@mipmap/ic_calendar_day_${day}_round"
                 isDefault = (day == 1)
@@ -310,7 +310,7 @@ Then, in a daily `BroadcastReceiver` or midnight `WorkManager` job, switch to to
 ```kotlin
 fun updateCalendarIconForToday() {
     val dayOfMonth = LocalDate.now().dayOfMonth // 1..31
-    AppIconManager.currentIcon = AppIconManager.icons.firstOrNull { it.id == "Day$dayOfMonth" }
+    AppIconManager.currentIcon = AppIconManager.icons.firstOrNull { it.displayName == "Day $dayOfMonth" }
 }
 ```
 

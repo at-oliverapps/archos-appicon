@@ -13,12 +13,24 @@ class IconConfigTest {
         IconConfigInput(name = name, iconRes = iconRes, roundIconRes = "", isDefault = isDefault)
 
     @Test
-    fun `pascal case handles spaces hyphens underscores and mixed case`() {
+    fun `pascal case handles spaces hyphens underscores numbers and international characters`() {
         assertEquals("Default", "Default".toPascalCaseIdentifier())
         assertEquals("PGPixel", "PG Pixel".toPascalCaseIdentifier())
         assertEquals("DarkMode", "dark-mode".toPascalCaseIdentifier())
-        assertEquals("Summer2024", "summer_2024".toPascalCaseIdentifier())
+        assertEquals("SummerTwoThousandTwentyFour", "summer_2024".toPascalCaseIdentifier())
         assertEquals("SayHi", "say \"hi\"".toPascalCaseIdentifier())
+        assertEquals("One", "1".toPascalCaseIdentifier())
+        assertEquals("Twelve", "12".toPascalCaseIdentifier())
+        assertEquals("FortyFive", "45".toPascalCaseIdentifier())
+        assertEquals("DayOne", "Day 1".toPascalCaseIdentifier())
+        assertEquals("DayOne", "Day1".toPascalCaseIdentifier())
+        assertEquals("OneThousandTwoHundredThirtyFourTivoli", "1234 Tivoli".toPascalCaseIdentifier())
+        assertEquals("Zero", "0".toPascalCaseIdentifier())
+        assertEquals("ZeroZeroSevenBond", "007 Bond".toPascalCaseIdentifier())
+        assertEquals("Blaa", "Blå".toPascalCaseIdentifier())
+        assertEquals("Roed", "Rød".toPascalCaseIdentifier())
+        assertEquals("Groen", "Grøn".toPascalCaseIdentifier())
+        assertEquals("Cafe", "Café".toPascalCaseIdentifier())
         assertEquals("", "✨ --- ✨".toPascalCaseIdentifier())
     }
 
@@ -76,7 +88,7 @@ class IconConfigTest {
     }
 
     @Test
-    fun `generated registry uses escaped names and resolved default`() {
+    fun `generated registry converts numbers to natural english while preserving exact displayName`() {
         val source = GenerateAppIconsRegistryTask.generateSource(
             appPackage = "com.example",
             baseActivity = "com.example.MainActivity",
@@ -87,6 +99,8 @@ class IconConfigTest {
                     roundIconRes = "@mipmap/ic_launcher_round",
                     isDefault = false
                 ),
+                icon("Day 1", isDefault = false, iconRes = "@drawable/ic_day_1"),
+                icon("1234 Tivoli", isDefault = false, iconRes = "@drawable/ic_tivoli"),
                 icon("dark-mode", isDefault = true, iconRes = "@drawable/ic_dark")
             )
         )
@@ -94,10 +108,16 @@ class IconConfigTest {
         assertTrue(source.contains("import io.oliverapps.archos.appicon.runtime.AppIconManager"))
         assertTrue(source.contains("""displayName = "Say \"Hi\"""""))
         assertTrue(source.contains("""componentClassName = "com.example.MainActivitySayHi""""))
+        assertTrue(source.contains("val DayOne: AppIcon = AppIcon("))
+        assertTrue(source.contains("""id = "DayOne""""))
+        assertTrue(source.contains("""displayName = "Day 1""""))
+        assertTrue(source.contains("val OneThousandTwoHundredThirtyFourTivoli: AppIcon = AppIcon("))
+        assertTrue(source.contains("""id = "OneThousandTwoHundredThirtyFourTivoli""""))
+        assertTrue(source.contains("""displayName = "1234 Tivoli""""))
         assertTrue(source.contains("iconRes = R.drawable.ic_dark"))
         assertTrue(source.contains("isDefault = true"))
         assertTrue(source.contains("val Default: AppIcon = DarkMode"))
-        assertTrue(source.contains("val keptResourceIds: IntArray = intArrayOf(R.mipmap.ic_launcher, R.mipmap.ic_launcher_round, R.drawable.ic_dark)"))
+        assertTrue(source.contains("val keptResourceIds: IntArray = intArrayOf(R.mipmap.ic_launcher, R.mipmap.ic_launcher_round, R.drawable.ic_day_1, R.drawable.ic_tivoli, R.drawable.ic_dark)"))
         assertTrue(source.contains("AppIconManager.registerCatalog(all)"))
     }
 

@@ -52,7 +52,7 @@ class AppIconPluginFunctionalTest {
 
     // Preserves the declaration order from appIconSwitching { icons { ... } }:
     // "Default", "PG Pixel", "dark-mode", "summer_2024", "Say \"Hi\"".
-    private val expectedKeys = listOf("Default", "PGPixel", "DarkMode", "Summer2024", "SayHi")
+    private val expectedKeys = listOf("Default", "PGPixel", "DarkMode", "SummerTwoThousandTwentyFour", "SayHi")
 
     /**
      * @param activityName as written in the source manifest
