@@ -1,8 +1,8 @@
 package io.oliverapps.archos.appicon.plugin
 
 import com.android.build.api.artifact.SingleArtifact
+import com.android.build.api.dsl.CommonExtension
 import com.android.build.api.variant.AndroidComponentsExtension
-import com.android.build.gradle.BaseExtension
 import org.gradle.api.Plugin
 import org.gradle.api.Project
 import org.gradle.api.tasks.TaskProvider
@@ -71,7 +71,7 @@ class AppIconPlugin : Plugin<Project> {
         val extension = project.extensions.create("appIconSwitching", AppIconExtension::class.java)
 
         // 1. Auto-configure Android options to prevent Compose Preview crashes
-        project.extensions.findByType(BaseExtension::class.java)?.apply {
+        project.extensions.findByType(CommonExtension::class.java)?.apply {
             testOptions.unitTests.isIncludeAndroidResources = true
         }
 

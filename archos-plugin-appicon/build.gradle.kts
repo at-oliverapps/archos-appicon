@@ -31,11 +31,11 @@ val functionalTestAgp: Configuration = configurations.create("functionalTestAgp"
 }
 
 dependencies {
-    compileOnly("com.android.tools.build:gradle:8.4.0")
+    compileOnly(libs.android.gradlePlugin)
 
     testImplementation(libs.junit)
     testImplementation(gradleTestKit())
-    testImplementation("com.android.tools.build:gradle:8.4.0")
+    testImplementation(libs.android.gradlePlugin)
 
     functionalTestAgp(libs.android.gradlePlugin)
 }
