@@ -1,6 +1,6 @@
 import com.vanniktech.maven.publish.GradlePlugin
 import com.vanniktech.maven.publish.JavadocJar
-import com.vanniktech.maven.publish.SonatypeHost
+import com.vanniktech.maven.publish.SourcesJar
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import java.util.Properties
 
@@ -90,11 +90,11 @@ mavenPublishing {
     configure(
         GradlePlugin(
             javadocJar = JavadocJar.Javadoc(),
-            sourcesJar = true
+            sourcesJar = SourcesJar.Sources()
         )
     )
 
-    publishToMavenCentral(SonatypeHost.CENTRAL_PORTAL)
+    publishToMavenCentral()
 
     if (
         providers.gradleProperty("signingInMemoryKey").isPresent ||
