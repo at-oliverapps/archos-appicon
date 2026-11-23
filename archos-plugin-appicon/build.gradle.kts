@@ -105,6 +105,10 @@ mavenPublishing {
     }
 }
 
+tasks.withType<org.gradle.api.publish.maven.tasks.PublishToMavenRepository>().configureEach {
+    notCompatibleWithConfigurationCache("com.vanniktech.maven.publish SonatypeRepositoryBuildService injects BuildFeatures")
+}
+
 tasks.pluginUnderTestMetadata {
     pluginClasspath.from(functionalTestAgp)
 }
