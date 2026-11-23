@@ -9,7 +9,7 @@ activityCompose = "1.13.0"
 kotlin = "2.2.10"
 composeBom = "2026.09.00"
 archosAppIcon = "1.0.0"
-material3 = "1.5.0-rc01"
+material3 = "1.6.0-alpha01"
 workRuntimeKtx = "2.12.0"
 
 [libraries]
