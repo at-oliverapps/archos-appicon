@@ -15,11 +15,22 @@ tasks.register("publishToMavenLocal") {
     dependsOn(gradle.includedBuild("archos-plugin-appicon").task(":publishToMavenLocal"))
 }
 
-// Running `./gradlew publishRelease` publishes the runtime libraries and the Gradle plugin
-// (including its plugin marker artifact) to Sonatype Maven Central.
+// Running `./gradlew publishToMavenCentral` uploads and validates all three artifacts on
+// Sonatype Central Portal (leaving them in the VALIDATED state without releasing publicly,
+// so you can click "Publish" on https://central.sonatype.com/publishing/deployments on launch day).
+tasks.register("publishToMavenCentral") {
+    group = "publishing"
+    description = "Uploads and validates archos-appicon, archos-appicon-compose, and archos-plugin-appicon on Sonatype Central Portal without releasing publicly."
+    dependsOn(":archos-appicon:publishToMavenCentral")
+    dependsOn(":archos-appicon-compose:publishToMavenCentral")
+    dependsOn(gradle.includedBuild("archos-plugin-appicon").task(":publishToMavenCentral"))
+}
+
+// Running `./gradlew publishRelease` uploads AND immediately releases the runtime libraries and
+// the Gradle plugin (including its plugin marker artifact) to Sonatype Maven Central.
 tasks.register("publishRelease") {
     group = "publishing"
-    description = "Publishes archos-appicon, archos-appicon-compose, and archos-plugin-appicon to Sonatype Maven Central."
+    description = "Publishes and immediately releases archos-appicon, archos-appicon-compose, and archos-plugin-appicon to Sonatype Maven Central."
     dependsOn(":archos-appicon:publishAndReleaseToMavenCentral")
     dependsOn(":archos-appicon-compose:publishAndReleaseToMavenCentral")
     dependsOn(gradle.includedBuild("archos-plugin-appicon").task(":publishAndReleaseToMavenCentral"))
