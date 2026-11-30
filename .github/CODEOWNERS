@@ -1,0 +1,10 @@
+# Official Code Owners for ArchOS App Icon Switcher
+# Every Pull Request requires explicit review and approval from @at-oliverapps before merging.
+
+*                         @at-oliverapps
+/.github/                 @at-oliverapps
+/archos-appicon/          @at-oliverapps
+/archos-appicon-compose/  @at-oliverapps
+/archos-plugin-appicon/   @at-oliverapps
+/app/                     @at-oliverapps
+/gradle/                  @at-oliverapps

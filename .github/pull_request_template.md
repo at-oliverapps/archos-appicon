@@ -20,3 +20,4 @@
 - [ ] `./gradlew publishToMavenLocal` succeeds cleanly
 - [ ] `README.md` has been updated if any public API, DSL, or behavior changed
 - [ ] Existing comments and KDoc documentation have been preserved/updated
+- [ ] I confirm that this contribution is my original work and that I license it to the project under the [Apache License, Version 2.0](LICENSE)
