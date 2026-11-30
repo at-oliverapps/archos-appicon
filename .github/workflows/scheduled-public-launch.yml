@@ -7,6 +7,9 @@ on:
   # Also allow manual one-click launch from the GitHub Actions tab if desired
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   public-launch:
     name: Make Repo Public & Enable Branch Protection
@@ -34,15 +37,16 @@ jobs:
             -H "Accept: application/vnd.github+json" \
             "/repos/${{ github.repository }}" \
             -F private=false \
-            -f visibility=public
+            -f visibility=public \
+            -F delete_branch_on_merge=true
           echo "Repository is now public!"
           sleep 5
 
-      - name: 2. Protect 'plugin' Branch (Option 2)
+      - name: 2. Protect 'plugin' Branch (Code Owner Reviews + Stale Review Dismissal + CI Checks)
         env:
           GH_TOKEN: ${{ secrets.LAUNCH_ADMIN_TOKEN }}
         run: |
-          echo "Applying branch protection to 'plugin' branch..."
+          echo "Applying strict branch protection to 'plugin' branch..."
           gh api \
             --method PUT \
             -H "Accept: application/vnd.github+json" \
@@ -56,18 +60,28 @@ jobs:
               ]
             },
             "enforce_admins": false,
-            "required_pull_request_reviews": null,
+            "required_pull_request_reviews": {
+              "dismiss_stale_reviews": true,
+              "require_code_owner_reviews": true,
+              "required_approving_review_count": 1,
+              "require_last_push_approval": false
+            },
             "restrictions": null,
+            "required_linear_history": false,
             "allow_force_pushes": false,
-            "allow_deletions": false
+            "allow_deletions": false,
+            "block_creations": false,
+            "required_conversation_resolution": true,
+            "lock_branch": false,
+            "allow_fork_syncing": true
           }
           EOF
 
-      - name: 3. Protect 'demo' Branch (Option 2)
+      - name: 3. Protect 'demo' Branch (Code Owner Reviews + Stale Review Dismissal + CI Checks)
         env:
           GH_TOKEN: ${{ secrets.LAUNCH_ADMIN_TOKEN }}
         run: |
-          echo "Applying branch protection to 'demo' branch..."
+          echo "Applying strict branch protection to 'demo' branch..."
           gh api \
             --method PUT \
             -H "Accept: application/vnd.github+json" \
@@ -81,10 +95,20 @@ jobs:
               ]
             },
             "enforce_admins": false,
-            "required_pull_request_reviews": null,
+            "required_pull_request_reviews": {
+              "dismiss_stale_reviews": true,
+              "require_code_owner_reviews": true,
+              "required_approving_review_count": 1,
+              "require_last_push_approval": false
+            },
             "restrictions": null,
+            "required_linear_history": false,
             "allow_force_pushes": false,
-            "allow_deletions": false
+            "allow_deletions": false,
+            "block_creations": false,
+            "required_conversation_resolution": true,
+            "lock_branch": false,
+            "allow_fork_syncing": true
           }
           EOF
-          echo "Branch protection enabled on both 'plugin' and 'demo'!"
+          echo "Strict branch protection enabled on both 'plugin' and 'demo'!"
