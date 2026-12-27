@@ -39,13 +39,25 @@ class AppIconPluginFunctionalTest {
                     iconRes = "@drawable/ic_one"
                     roundIconRes = "@drawable/ic_one"
                 }
-                create("PG Pixel") { iconRes = "@drawable/ic_two" }
-                create("dark-mode") {
+                create("PG Pixel") {
                     iconRes = "@drawable/ic_two"
-                    isDefault = true
+                    groups("free")
                 }
-                create("summer_2024") { iconRes = "@drawable/ic_one" }
-                create("Say \"Hi\"") { iconRes = "@drawable/ic_one" }
+                group("plus") {
+                    create("dark-mode") {
+                        iconRes = "@drawable/ic_two"
+                        isDefault = true
+                    }
+                    group("seasonal") {
+                        create("summer_2024") {
+                            iconRes = "@drawable/ic_one"
+                        }
+                    }
+                    create("Say \"Hi\"") {
+                        iconRes = "@drawable/ic_one"
+                        groups("patreon")
+                    }
+                }
             }
         }
     """.trimIndent()
@@ -67,6 +79,11 @@ class AppIconPluginFunctionalTest {
             }
             dependencyResolutionManagement {
                 repositories { google(); mavenCentral() }
+            }
+            buildCache {
+                local {
+                    directory = file("build-cache")
+                }
             }
             rootProject.name = "fixture"
             include(":app")
@@ -159,7 +176,8 @@ class AppIconPluginFunctionalTest {
                 val displayName: String,
                 val iconRes: Int,
                 val componentClassName: String,
-                val isDefault: Boolean = false
+                val isDefault: Boolean = false,
+                val groups: Set<String> = emptySet()
             )
 
             object AppIconManager {
@@ -219,6 +237,11 @@ class AppIconPluginFunctionalTest {
         assertTrue(registry.contains("import com.example.fixture.R"))
         assertTrue(registry.contains("const val baseActivityClass: String = \"$expectedTarget\""))
         assertTrue(registry.contains("displayName = \"Say \\\"Hi\\\"\""))
+        assertTrue(registry.contains("groups = emptySet()"))
+        assertTrue(registry.contains("""groups = setOf("free")"""))
+        assertTrue(registry.contains("""groups = setOf("plus")"""))
+        assertTrue(registry.contains("""groups = setOf("plus", "seasonal")"""))
+        assertTrue(registry.contains("""groups = setOf("plus", "patreon")"""))
         assertTrue(registry.contains("val keptResourceIds: IntArray = intArrayOf(R.drawable.ic_one, R.drawable.ic_two)"))
         assertTrue(registry.contains("AppIconManager.registerCatalog(all)"))
 

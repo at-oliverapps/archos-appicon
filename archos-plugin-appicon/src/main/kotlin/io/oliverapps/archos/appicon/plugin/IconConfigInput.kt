@@ -12,12 +12,14 @@ import java.io.Serializable
  * @property iconRes Android resource reference to the primary launcher icon (e.g., `"@mipmap/ic_launcher"`).
  * @property roundIconRes Optional Android resource reference to the round icon variant (e.g., `"@mipmap/ic_launcher_round"`).
  * @property isDefault Whether this icon is the default app launcher entry when the app is installed.
+ * @property groups Optional ordered list of group names this icon belongs to (e.g., `listOf("plus", "seasonal")`).
  */
 data class IconConfigInput(
     @get:Input val name: String,
     @get:Input val iconRes: String,
     @get:Input val roundIconRes: String,
-    @get:Input val isDefault: Boolean
+    @get:Input val isDefault: Boolean,
+    @get:Input val groups: List<String> = emptyList()
 ) : Serializable {
     /**
      * PascalCase identifier suffix appended to the base launcher activity's class name
@@ -36,8 +38,9 @@ private val RESOURCE_REFERENCE = Regex("^@(mipmap|drawable)/[A-Za-z_][A-Za-z0-9_
  * 1. **Non-Empty**: At least one icon must be declared (otherwise no launcher entry would exist in Android).
  * 2. **Valid Identifiers**: Icon names must contain at least one alphanumeric character so [IconConfigInput.key] is valid.
  * 3. **Resource Format**: Resource paths must strictly match `@mipmap/<identifier>` or `@drawable/<identifier>`.
- * 4. **No Collisions**: No two icons may produce the same PascalCase suffix (preventing duplicate component names).
- * 5. **Single Default**: At most one icon may specify `isDefault = true`. If none is specified, the first declared icon is default.
+ * 4. **Valid Groups**: Any declared group name must be non-blank.
+ * 5. **No Collisions**: No two icons may produce the same PascalCase suffix (preventing duplicate component names).
+ * 6. **Single Default**: At most one icon may specify `isDefault = true`. If none is specified, the first declared icon is default.
  *
  * Both the manifest transformer and the code generator invoke this validation so the generated manifest
  * and the generated Kotlin registry are guaranteed to stay in sync.
@@ -68,6 +71,13 @@ fun List<IconConfigInput>.validateAndResolveDefault(): IconConfigInput {
             throw GradleException(
                 "AppIconPlugin: icon '${icon.name}' has roundIconRes '${icon.roundIconRes}'; expected '@mipmap/<name>' or '@drawable/<name>'."
             )
+        }
+        icon.groups.forEach { groupName ->
+            if (groupName.isBlank()) {
+                throw GradleException(
+                    "AppIconPlugin: icon '${icon.name}' contains a blank group name. Group names must not be empty or blank."
+                )
+            }
         }
     }
 

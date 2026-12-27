@@ -81,7 +81,8 @@ class AppIconPlugin : Plugin<Project> {
                     name = it.name,
                     iconRes = it.iconRes,
                     roundIconRes = it.roundIconRes,
-                    isDefault = it.isDefault
+                    isDefault = it.isDefault,
+                    groups = it.groups.toList()
                 )
             }
         }

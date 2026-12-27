@@ -38,6 +38,9 @@ import androidx.annotation.DrawableRes
  * @property componentClassName The fully qualified class name of the Android `<activity-alias>`
  *   associated with this icon in `AndroidManifest.xml`.
  * @property isDefault Whether this icon is configured as the initial default launcher icon.
+ * @property groups Optional set of group names this icon belongs to (e.g., `setOf("plus", "seasonal")`),
+ *   preserving declaration order. Defaults to [emptySet]. Useful for paywall filtering
+ *   (`AppIconManager.icons.filter { "plus" in it.groups }`) and sectioned icon pickers.
  *
  * @see AppIconManager
  */
@@ -46,5 +49,6 @@ data class AppIcon(
     val displayName: String,
     @DrawableRes val iconRes: Int,
     val componentClassName: String,
-    val isDefault: Boolean = false
+    val isDefault: Boolean = false,
+    val groups: Set<String> = emptySet()
 )

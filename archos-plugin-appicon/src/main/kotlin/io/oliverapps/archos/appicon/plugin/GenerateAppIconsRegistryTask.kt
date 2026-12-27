@@ -141,12 +141,19 @@ abstract class GenerateAppIconsRegistryTask : DefaultTask() {
                         keptResReferences.add("R.$roundResIdentifier")
                     }
                     val isDefaultFlag = (icon == defaultIcon)
+                    val distinctGroups = icon.groups.distinct()
+                    val groupsExpr = if (distinctGroups.isEmpty()) {
+                        "emptySet()"
+                    } else {
+                        distinctGroups.joinToString(prefix = "setOf(", postfix = ")") { it.toKotlinStringLiteral() }
+                    }
                     appendLine("    val $propName: AppIcon = AppIcon(")
                     appendLine("        id = ${icon.key.toKotlinStringLiteral()},")
                     appendLine("        displayName = ${icon.name.toKotlinStringLiteral()},")
                     appendLine("        iconRes = R.$resIdentifier,")
                     appendLine("        componentClassName = ${"$baseActivity${icon.key}".toKotlinStringLiteral()},")
-                    appendLine("        isDefault = $isDefaultFlag")
+                    appendLine("        isDefault = $isDefaultFlag,")
+                    appendLine("        groups = $groupsExpr")
                     appendLine("    )")
                     appendLine()
                 }

@@ -27,7 +27,7 @@
 - **Jetpack Compose UI Components (`archos-appicon-compose`)**:
   - `AdaptiveAppIconImage`: Renders a launcher icon resource with the device's native adaptive launcher mask applied.
   - `AppIconImage`: Renders an **unmasked**, full-bleed variant of the launcher icon (combining adaptive `background` and `foreground` layers without the system mask) so you can apply your own custom shapes or `Modifier.clip(...)`.
-- **Single Declarative Gradle DSL**: Define your default and alternate icons once in `app/build.gradle.kts` using `appIconSwitching { icons { create("...") { ... } } }`.
+- **Single Declarative Gradle DSL**: Define your default and alternate icons once in `app/build.gradle.kts` using `appIconSwitching { icons { create("...") { ... } } }`, with optional `group("...") { ... }` blocks and inline `groups(...)` exposed on `AppIcon.groups` for paywall tiers, UI sections, and filtering.
 - **Automatic Launcher Activity Discovery & Manifest Transformation**: Uses the Android Gradle Plugin `SingleArtifact.MERGED_MANIFEST` Variant API (`TransformManifestForIconsTask` / `ManifestIconTransformer`) to:
   - Automatically locate your app's `MAIN`/`LAUNCHER` `<activity>` in the merged `AndroidManifest.xml` (no need to specify the activity class name manually).
   - Remove `android.intent.category.LAUNCHER` from the original `<activity>` so it doesn't duplicate the launcher icon.
@@ -155,23 +155,60 @@ appIconSwitching {
         create("Red") {
             iconRes = "@mipmap/ic_launcher_red"
             roundIconRes = "@mipmap/ic_launcher_red_round"
-            isDefault = false
         }
         create("Blue") {
             iconRes = "@mipmap/ic_launcher_blue"
             roundIconRes = "@mipmap/ic_launcher_blue_round"
-            isDefault = false
         }
         create("Yellow") {
             iconRes = "@mipmap/ic_launcher_yellow"
             roundIconRes = "@mipmap/ic_launcher_yellow_round"
-            isDefault = false
         }
     }
 }
 ```
 
-> **Note**: Keep your `MainActivity` with its standard `MAIN` + `LAUNCHER` `<intent-filter>` in `src/main/AndroidManifest.xml`. The Gradle plugin automatically finds your launcher activity and transfers the `LAUNCHER` entry point to the generated `<activity-alias>` entries in the merged manifest.
+> **Note**: `isDefault` defaults to `false`, so you only need to set `isDefault = true` on your default icon (if omitted on all icons, the first declared icon becomes the default). Keep your `MainActivity` with its standard `MAIN` + `LAUNCHER` `<intent-filter>` in `src/main/AndroidManifest.xml` — the Gradle plugin automatically finds your launcher activity and transfers the `LAUNCHER` entry point to the generated `<activity-alias>` entries in the merged manifest.
+
+#### Optional: Grouping Icons (Paywall Tiers, Themes & Sections)
+
+You can assign icons to one or more groups using `group("...") { ... }` blocks, inline `groups(...)`, or both mixed together:
+
+```kotlin
+appIconSwitching {
+    icons {
+        create("Default") {
+            iconRes = "@mipmap/ic_launcher"
+            isDefault = true
+        }
+        create("Classic") {
+            iconRes = "@mipmap/ic_launcher_classic"
+            groups("free")
+        }
+        group("plus") {
+            create("Gold") {
+                iconRes = "@mipmap/ic_launcher_gold"
+            }
+            group("seasonal") {
+                create("WinterGold") {
+                    iconRes = "@mipmap/ic_launcher_winter_gold"
+                    // belongs to both "plus" and "seasonal"
+                }
+            }
+            create("PatronGold") {
+                iconRes = "@mipmap/ic_launcher_patron_gold"
+                groups("patreon") // belongs to both "plus" and "patreon"
+            }
+        }
+    }
+}
+```
+
+At runtime, every `AppIcon` exposes `icon.groups: Set<String>` (defaulting to `emptySet()`), making paywall filtering and sectioned pickers trivial:
+
+```kotlin
+val paidIcons = AppIconManager.icons.filter { "plus" in it.groups || "patreon" in it.groups }
+```
 
 ---
 
@@ -318,4 +355,14 @@ fun updateCalendarIconForToday() {
 Automatically switch the app icon to a holiday theme (`GeneratedAppIcons.Christmas`, `GeneratedAppIcons.Halloween`) from a background job or push notification, and set `AppIconManager.currentIcon = null` once the holiday ends.
 
 ### 4. Paid / Subscription Custom Icons
-Allow premium subscribers to pick custom icons in settings, and set `AppIconManager.currentIcon = null` directly from your billing/entitlement manager if their subscription expires.
+Organize icons into entitlement groups (`group("plus") { ... }`, `groups("patreon")`) so your settings picker can lock or filter them cleanly, and automatically revert if a subscription expires:
+
+```kotlin
+val plusIcons = AppIconManager.icons.filter { "plus" in it.groups }
+
+// Automatically revert if a user's Plus subscription expires:
+val current = AppIconManager.currentIcon
+if (current != null && "plus" in current.groups && !userHasPlus) {
+    AppIconManager.currentIcon = null
+}
+```
