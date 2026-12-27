@@ -10,9 +10,9 @@
 
 | Component | Group / ID | Artifact / Plugin ID | Version |
 | :--- | :--- | :--- | :--- |
-| **Runtime Library** | `io.oliverapps` | `archos-appicon` | `1.0.0` |
-| **Compose Companion Library** | `io.oliverapps` | `archos-appicon-compose` *(transitively includes `archos-appicon` via `api()`)* | `1.0.0` |
-| **Gradle Plugin** | `io.oliverapps.archos-plugin-appicon` | `io.oliverapps:archos-plugin-appicon` | `1.0.0` |
+| **Runtime Library** | `io.oliverapps` | `archos-appicon` | `2.0.0` |
+| **Compose Companion Library** | `io.oliverapps` | `archos-appicon-compose` *(transitively includes `archos-appicon` via `api()`)* | `2.0.0` |
+| **Gradle Plugin** | `io.oliverapps.archos-plugin-appicon` | `io.oliverapps:archos-plugin-appicon` | `2.0.0` |
 
 ---
 
@@ -91,7 +91,7 @@
 
 ## Building & Publishing to Maven Local
 
-To build and publish the runtime library (`io.oliverapps:archos-appicon:1.0.0`), the Compose companion library (`io.oliverapps:archos-appicon-compose:1.0.0`), and the Gradle plugin (`io.oliverapps.archos-plugin-appicon:1.0.0`) to your local Maven repository (`~/.m2/repository`):
+To build and publish the runtime library (`io.oliverapps:archos-appicon:2.0.0`), the Compose companion library (`io.oliverapps:archos-appicon-compose:2.0.0`), and the Gradle plugin (`io.oliverapps.archos-plugin-appicon:2.0.0`) to your local Maven repository (`~/.m2/repository`):
 
 ```bash
 ./gradlew publishToMavenLocal
@@ -136,13 +136,13 @@ dependencyResolutionManagement {
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
-    alias(libs.plugins.archos.plugin.appicon) // id("io.oliverapps.archos-plugin-appicon") version "1.0.0"
+    alias(libs.plugins.archos.plugin.appicon) // id("io.oliverapps.archos-plugin-appicon") version "2.0.0"
 }
 
 dependencies {
     // Use archos-appicon-compose for Jetpack Compose apps (includes archos-appicon automatically via api()),
     // or archos-appicon for non-Compose apps:
-    implementation(libs.archos.appicon.compose) // "io.oliverapps:archos-appicon-compose:1.0.0"
+    implementation(libs.archos.appicon.compose) // "io.oliverapps:archos-appicon-compose:2.0.0"
 }
 
 appIconSwitching {

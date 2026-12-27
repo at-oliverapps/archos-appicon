@@ -183,7 +183,7 @@ class AppIconContainer internal constructor(
  * ```kotlin
  * plugins {
  *     id("com.android.application")
- *     id("io.oliverapps.archos-plugin-appicon") version "1.0.0"
+ *     id("io.oliverapps.archos-plugin-appicon") version "2.0.0"
  * }
  *
  * appIconSwitching {
