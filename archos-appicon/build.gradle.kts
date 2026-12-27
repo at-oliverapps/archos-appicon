@@ -44,10 +44,16 @@ mavenPublishing {
         inceptionYear.set("2026")
         url.set("https://github.com/at-oliverapps/archos-appicon")
 
+        organization {
+            name.set("@oliverapps")
+            url.set("https://oliverapps.io")
+        }
+
         licenses {
             license {
                 name.set("The Apache Software License, Version 2.0")
                 url.set("https://www.apache.org/licenses/LICENSE-2.0.txt")
+                distribution.set("repo")
             }
         }
 
@@ -56,13 +62,26 @@ mavenPublishing {
                 id.set("oliverlauritsen")
                 name.set("Oliver Lauritsen")
                 email.set("sonatype@oliverapps.io")
+                url.set("https://oliverapps.io")
+                organization.set("@oliverapps")
+                organizationUrl.set("https://oliverapps.io")
             }
         }
 
         scm {
-            connection.set("scm:git:github.com/at-oliverapps/archos-appicon.git")
-            developerConnection.set("scm:git:ssh://github.com/at-oliverapps/archos-appicon.git")
+            connection.set("scm:git:https://github.com/at-oliverapps/archos-appicon.git")
+            developerConnection.set("scm:git:ssh://git@github.com/at-oliverapps/archos-appicon.git")
             url.set("https://github.com/at-oliverapps/archos-appicon")
+        }
+
+        issueManagement {
+            system.set("GitHub Issues")
+            url.set("https://github.com/at-oliverapps/archos-appicon/issues")
+        }
+
+        ciManagement {
+            system.set("GitHub Actions")
+            url.set("https://github.com/at-oliverapps/archos-appicon/actions")
         }
     }
 
