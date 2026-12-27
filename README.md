@@ -1,5 +1,8 @@
 # ArchOS App Icon Switcher — Libraries & Gradle Plugin (`plugin` branch)
 
+[![Maven Central](https://img.shields.io/maven-central/v/io.oliverapps/archos-appicon?label=Maven%20Central)](https://central.sonatype.com/namespace/io.oliverapps)
+[![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
+
 **ArchOS App Icon Switcher** is a zero-boilerplate dynamic launcher icon switching solution for Android. It combines a compile-time Android Gradle Plugin (`io.oliverapps.archos-plugin-appicon`) with a lightweight runtime library (`io.oliverapps:archos-appicon`) and a Jetpack Compose UI companion library (`io.oliverapps:archos-appicon-compose`) so consumer apps never have to manually maintain `<activity-alias>` blocks in `AndroidManifest.xml`, pass `Context` around at runtime, or worry about vanishing launcher icons across app updates.
 
 > Looking for a complete working example app? Switch to the **`demo`** branch.
@@ -254,8 +257,8 @@ Renders the icon exactly as the device's OEM launcher shapes it (circle, squircl
 import io.oliverapps.archos.appicon.compose.AdaptiveAppIconImage
 
 AdaptiveAppIconImage(
-    iconRes = icon.previewDrawableRes,
-    contentDescription = icon.id,
+    iconRes = icon.iconRes,
+    contentDescription = icon.displayName,
     size = 48.dp
 )
 ```
@@ -269,8 +272,8 @@ import androidx.compose.ui.draw.clip
 import io.oliverapps.archos.appicon.compose.AppIconImage
 
 AppIconImage(
-    iconRes = icon.previewDrawableRes,
-    contentDescription = icon.id,
+    iconRes = icon.iconRes,
+    contentDescription = icon.displayName,
     size = 48.dp,
     modifier = Modifier.clip(RoundedCornerShape(12.dp))
 )
