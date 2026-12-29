@@ -13,9 +13,7 @@ version = libs.versions.archosAppIcon.get()
 android {
     namespace = "io.oliverapps.archos.appicon.runtime"
     compileSdk {
-        version = release(37) {
-            minorApiLevel = 2
-        }
+        version = release(34)
     }
 
     defaultConfig {
@@ -109,7 +107,7 @@ tasks.withType<org.gradle.api.publish.maven.tasks.PublishToMavenRepository>().co
 }
 
 dependencies {
-    implementation(libs.androidx.core.ktx)
+    implementation(libs.androidx.annotation)
     testImplementation(libs.junit)
     androidTestImplementation(libs.androidx.espresso.core)
     androidTestImplementation(libs.androidx.junit)
