@@ -57,7 +57,7 @@ mavenPublishing {
 
         developers {
             developer {
-                id.set("oliverlauritsen")
+                id.set("at-oliverapps")
                 name.set("Oliver Lauritsen")
                 email.set("sonatype@oliverapps.io")
                 url.set("https://oliverapps.io")
